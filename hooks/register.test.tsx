@@ -12,6 +12,7 @@ const DAY = 86_400_000
 
 const SNAP: Snapshot = {
   key: '/Users/me/my-app',
+  cwd: '/Users/me/my-app',
   name: 'my-app',
   loadedAt: NOW,
   git: {
@@ -101,7 +102,7 @@ test('the pane shows the note, the last session, the gap and resumes, on every s
   on('clock.now', () => ({ value: NOW }))
   on('state.get', (_, e) =>
     e.key === 'snapshot'
-      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } }
       : e.key === 'loading'
         ? { value: { value: false, version: 1 } }
         : e.key === 'lang'
@@ -133,7 +134,7 @@ test('as a widget the pane is a glance', async ($, on) => {
   on('clock.now', () => ({ value: NOW }))
   on('state.get', (_, e) =>
     e.key === 'snapshot'
-      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } }
       : { value: { value: undefined, version: 0 } },
   )
 
@@ -159,10 +160,11 @@ test('the first prompt of a new conversation carries where you left off, once, u
   const seen: (readonly string[] | undefined)[] = []
   on('clock.now', () => ({ value: NOW }))
   on('session.turns', () => ({ value: turns }))
+  on('session.cwd', () => ({ value: '/Users/me/my-app' }))
   on('store.get', (_, e) => ({ value: e.key === 'autoMemory' && isOff ? false : undefined }))
   on('state.get', (_, e) =>
     e.key === 'snapshot'
-      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } }
       : { value: { value: undefined, version: 0 } },
   )
   on('prompt.submit', (_, e) => {
@@ -215,7 +217,7 @@ test('in English the pane speaks English, lists the workstreams and shows the sa
   on('clock.now', () => ({ value: NOW }))
   on('state.get', (_, e) =>
     e.key === 'snapshot'
-      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } }
       : e.key === 'lang'
         ? { value: { value: 'en', version: 1 } }
         : { value: { value: undefined, version: 0 } },
@@ -247,4 +249,36 @@ test('saved memory keeps sessions whose transcripts are gone; the live card wins
   const merged = mergeSessions(live, saved, new Set(['b']))
   expect(merged.map(c => c.id)).toEqual(['a', 'old'])
   expect(merged[0]?.recap).toBe('yeni özet')
+})
+
+test('a chat still in its spare folder gets no note, and a snapshot read for another folder is not used', async ($, on) => {
+  let cwd = '/Users/me/.claude/spares/spare-AB12'
+  const seen: (readonly string[] | undefined)[] = []
+  on('clock.now', () => ({ value: NOW }))
+  on('session.turns', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: cwd }))
+  on('session.id', () => ({ value: 'now' }))
+  on('store.get', () => ({ value: undefined }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('fs.list', () => ({ value: [] }))
+  on('fs.read', () => {
+    throw new Error('missing')
+  })
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-4', value: { ...SNAP, cwd: '/Users/me/other' } }, version: 1 } }
+      : { value: { value: undefined, version: 0 } },
+  )
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context)
+    return { text: e.text, context: e.context }
+  })
+
+  await $.prompt.submit({ text: 'nerede kalmıştık?', wait: false, origin: { kind: 'composer' } })
+  expect(seen[0]?.some(c => c.includes('Where the user left off')) ?? false).toBe(false)
+
+  cwd = '/Users/me/my-app'
+  await $.prompt.submit({ text: 'nerede kalmıştık?', wait: false, origin: { kind: 'composer' } })
+  // The stored snapshot was read for /Users/me/other: it is not passed off as this folder's.
+  expect(seen[1]?.some(c => c.includes('Project: my-app (/Users/me/my-app)')) ?? false).toBe(false)
 })

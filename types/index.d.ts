@@ -48,6 +48,8 @@ export type Note = { text: string; at: number; branch: string | null }
 export type Snapshot = {
   /** The project's main folder: the repository's main worktree, else the cwd. */
   key: string
+  /** The folder this chat was in when it was read; a chat the app moves is read again. */
+  cwd: string
   name: string
   loadedAt: number
   git: GitInfo | null

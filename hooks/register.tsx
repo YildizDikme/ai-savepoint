@@ -26,7 +26,7 @@ type Engine = EngineInterface
 
 const PANE = 'where-i-left-off'
 
-const snapshot = atom({ plugin: 'where-i-left-off', key: 'snapshot' } as const, null, { shape: 'snapshot-3' })
+const snapshot = atom({ plugin: 'where-i-left-off', key: 'snapshot' } as const, null, { shape: 'snapshot-4' })
 const loading = atom({ plugin: 'where-i-left-off', key: 'loading' } as const, false)
 const brief = atom({ plugin: 'where-i-left-off', key: 'brief' } as const, null, { shape: 'brief-1' })
 const autoMemory = atom({ plugin: 'where-i-left-off', key: 'autoMemory' } as const, true)
@@ -45,6 +45,15 @@ let running: Promise<void> | null = null
 let lastGitAt = 0
 let lastSaveAt = 0
 let home = ''
+/** The folder the last load started for, so a failed load is not retried on every redraw. */
+let triedCwd = ''
+
+/**
+ * The desktop app starts each new chat in a spare folder (~/.claude/spares/…)
+ * and moves it into the project when the first message is sent. A spare
+ * folder is no project: nothing is read or saved for it.
+ */
+const isSpare = (cwd: string): boolean => /\/\.claude\/spares\//.test(`${cwd}/`)
 
 async function getHome($: Engine): Promise<string> {
   if (home === '') home = await homeDir($).catch(() => '')
@@ -64,6 +73,8 @@ async function loadOnce($: Engine): Promise<void> {
   const now = await $.clock.now()
   try {
     const cwd = await $.session.cwd()
+    triedCwd = cwd
+    if (isSpare(cwd)) return
     const [dir, sessionId, repo, h] = await Promise.all([
       configDir($),
       $.session.id().catch(() => null),
@@ -87,6 +98,7 @@ async function loadOnce($: Engine): Promise<void> {
     }
     const next: Snapshot = {
       key,
+      cwd,
       name: baseName(key),
       loadedAt: now,
       git: repo?.info ?? null,
@@ -106,7 +118,7 @@ async function loadOnce($: Engine): Promise<void> {
     const message = error instanceof Error ? error.message : String(error)
     await update($, snapshot, current =>
       current ? { ...current, error: message } : {
-        key: '', name: '', loadedAt: now, git: null, sessions: [], sessionDays: [], notes: [], scanned: 0,
+        key: '', cwd: '', name: '', loadedAt: now, git: null, sessions: [], sessionDays: [], notes: [], scanned: 0,
         memorySavedAt: null, memoryCount: 0, error: message,
       },
     )
@@ -115,14 +127,29 @@ async function loadOnce($: Engine): Promise<void> {
   }
 }
 
-/** The snapshot, loading it first if needed, waiting at most `waitMs`. */
+/** The snapshot, if it was read for the folder this chat is in now. */
+async function currentSnapshot($: Engine): Promise<Snapshot | null> {
+  const [have, cwd] = await Promise.all([read($, snapshot), $.session.cwd()])
+  return have && !have.error && have.cwd === cwd ? have : null
+}
+
+/**
+ * The snapshot for the folder this chat is in now, loading it if needed (also
+ * when the chat moved since the last read), waiting at most `waitMs`.
+ */
 async function snapshotSoon($: Engine, waitMs: number): Promise<Snapshot | null> {
-  const have = await read($, snapshot)
-  if (have && !have.error) return have
-  const stop = new AbortController()
-  await Promise.race([load($), $.clock.sleep(waitMs, { signal: stop.signal }).catch(() => {})])
-  stop.abort()
-  return read($, snapshot)
+  const deadline = (await $.clock.now()) + waitMs
+  // Twice: a load already running may have started for the folder the chat left.
+  for (let round = 0; round < 2; round++) {
+    const have = await currentSnapshot($)
+    if (have) return have
+    const left = deadline - (await $.clock.now())
+    if (left <= 0) break
+    const stop = new AbortController()
+    await Promise.race([load($), $.clock.sleep(left, { signal: stop.signal }).catch(() => {})])
+    stop.abort()
+  }
+  return currentSnapshot($)
 }
 
 /** When the live read is slow, the saved memory answers instead: no transcript is opened. */
@@ -130,12 +157,13 @@ async function savedSnapshot($: Engine, now: number): Promise<Snapshot | null> {
   const h = await getHome($)
   if (!h) return null
   const cwd = await $.session.cwd()
+  if (isSpare(cwd)) return null
   const repo = await readGit($, cwd).catch(() => null)
   const key = repo?.mainRoot ?? cwd
   const [kept, project, sessionId] = await Promise.all([readMemory($, h, key), readProject($, h, key), $.session.id().catch(() => null)])
   if (!kept) return null
   return {
-    key, name: baseName(key), loadedAt: now, git: repo?.info ?? null,
+    key, cwd, name: baseName(key), loadedAt: now, git: repo?.info ?? null,
     sessions: kept.sessions.filter(c => c.id !== sessionId && !project.excluded.has(c.id)),
     sessionDays: [], notes: project.notes, scanned: 0, memorySavedAt: kept.savedAt, memoryCount: kept.sessions.length, error: null,
   }
@@ -146,7 +174,9 @@ async function saveThisChat($: Engine): Promise<void> {
   const now = await $.clock.now()
   if (now - lastSaveAt < 20_000) return
   lastSaveAt = now
-  const current = await read($, snapshot)
+  // Read again first when the chat has moved (out of a spare folder, into another project).
+  if (!(await currentSnapshot($))) await load($)
+  const current = await currentSnapshot($)
   const h = await getHome($)
   if (!current || current.key === '' || !h) return
   const { transcriptPath } = await $.session.info()
@@ -340,6 +370,10 @@ export const register: Register = on => {
     ])
     const w = WORDS[lang]
     const when = (ms: number) => ago(ms, now, lang)
+
+    // The chat moved (out of the spare folder it started in): read the new folder.
+    const cwd = await $.session.cwd().catch(() => '')
+    if (cwd !== '' && !isBusy && !isSpare(cwd) && cwd !== triedCwd && snap?.cwd !== cwd) kick($)
 
     // ------------------------------------------------ first load
     if (!snap) {
