@@ -114,7 +114,7 @@ This whole project is two things Claude already runs. Nothing to host, nothing t
 
 **No MCP server. No API key. No database. No background service. No build step.**
 
-Both were made by describing them to Claude in plain language: Turkish, as it happens. If your team has a workflow that lives in a dozen tabs, you may not need another integration: ask Claude to build the tool, in your own language, and it runs inside Claude. The full prompt that builds the desktop app is in [app/PROMPT.md](app/PROMPT.md) (Turkish: [app/PROMPT.tr.md](app/PROMPT.tr.md)).
+Both were made by describing them to Claude in plain language: Turkish, as it happens. If your team has a workflow that lives in a dozen tabs, you may not need another integration: ask Claude to build the tool, in your own language, and it runs inside Claude. The prompt that sets up both, plugin and app, in one go is in [app/PROMPT.md](app/PROMPT.md) (Turkish: [app/PROMPT.tr.md](app/PROMPT.tr.md)).
 
 ## How it compares
 
@@ -138,7 +138,12 @@ They work well together: keep CLAUDE.md for how your project is built, and let W
 
 ## The desktop app
 
-Ask Claude to install it (`/where-i-left-off:install-app`), or build it yourself: paste [app/PROMPT.md](app/PROMPT.md) into Claude → Artifacts → **+** → **Chat**, then **Install as app**.
+Ask Claude to install the finished app (`/where-i-left-off:install-app`), or have Claude build it from scratch with one prompt: [app/PROMPT.md](app/PROMPT.md) (Turkish: [app/PROMPT.tr.md](app/PROMPT.tr.md)).
+
+- **In the Code tab** of the Claude desktop app, that one prompt installs the plugin *and* builds the app.
+- **In Claude → Artifacts → + → Chat**, it builds the app only (a chat can't install plugins) and tells you the one line to run in the Code tab.
+
+Then click the app's name → **Install as app**. The prompt carries everything this project learned: where sessions live, how to read 80 MB transcripts by their end, how to tell which project a chat really worked on, and how to merge them with the plugin's saved memory.
 
 The app asks for full access to your computer. It uses it to read Claude Code's session files and run git, read-only, and writes only to `~/.nerede-kaldim/`. Give full access only to apps you trust; this one's whole source is [here](skills/install-app/app.html).
 
@@ -240,7 +245,7 @@ claude plugin install where-i-left-off --marketplace YildizDikme/claude-memory
 
 ### Tamamen Claude'un içinde
 
-Bu proje, Claude'un zaten çalıştırdığı iki şeyden oluşuyor: bir **Claude Code modu** ve **uygulama olarak kurulan bir Claude Artifact**. **MCP sunucusu yok, API anahtarı yok, veritabanı yok, arka planda çalışan servis yok.** İkisi de Claude'a Türkçe anlatılarak yapıldı. Kendi iş akışın için de çoğu zaman başka bir entegrasyon kurmana gerek yok: aracı Claude'a kendi dilinde anlat, Claude'un içinde çalışsın. Uygulamayı yapan prompt: [app/PROMPT.tr.md](app/PROMPT.tr.md).
+Bu proje, Claude'un zaten çalıştırdığı iki şeyden oluşuyor: bir **Claude Code modu** ve **uygulama olarak kurulan bir Claude Artifact**. **MCP sunucusu yok, API anahtarı yok, veritabanı yok, arka planda çalışan servis yok.** İkisi de Claude'a Türkçe anlatılarak yapıldı. Kendi iş akışın için de çoğu zaman başka bir entegrasyon kurmana gerek yok: aracı Claude'a kendi dilinde anlat, Claude'un içinde çalışsın. Modu kuran ve uygulamayı sıfırdan yapan tek prompt: [app/PROMPT.tr.md](app/PROMPT.tr.md). Claude masaüstü uygulamasının **Code** sekmesine yapıştırırsan ikisini birden yapar; Artifacts → + → Chat'e yapıştırırsan sadece uygulamayı yapar.
 
 ### Gizlilik
 
