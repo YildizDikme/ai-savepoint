@@ -1,0 +1,250 @@
+import { expect, test } from 'claude-code/testing'
+
+import type { Snapshot } from '../types'
+
+import { judgeWork, parseTail, workFolders } from './scan'
+import type { Touched } from './scan'
+import { mergeSessions } from './store'
+import { memoryNote, workstreams } from './text'
+
+const NOW = Date.parse('2026-11-28T09:00:00Z')
+const DAY = 86_400_000
+
+const SNAP: Snapshot = {
+  key: '/Users/me/my-app',
+  name: 'my-app',
+  loadedAt: NOW,
+  git: {
+    root: '/Users/me/my-app',
+    branch: 'test-normal',
+    changes: 8,
+    changedFiles: ['apps/desktop/src/main/settings.ts', 'apps/desktop/src/renderer/screens/Settings.tsx'],
+    commits: [{ hash: '785273e', at: NOW - 14 * DAY, subject: 'Depo adresi güncellendi' }],
+    worktrees: [
+      { name: 'my-app', path: '/Users/me/my-app', branch: 'test-normal', changes: 8, lastCommitAt: NOW - 14 * DAY, isMain: true, isHere: true },
+      { name: 'ses-senkron', path: '/Users/me/my-app/.claude/worktrees/ses-senkron', branch: 'fix/ses', changes: 3, lastCommitAt: NOW - 2 * DAY, isMain: false, isHere: false },
+    ],
+    commitDays: ['2026-11-14'],
+  },
+  sessions: [
+    {
+      id: 'a',
+      title: 'Windows ses kaydı',
+      lastAt: NOW - 3 * DAY,
+      branch: 'test-normal',
+      worktree: null,
+      lastPrompt: 'uzun kayıtta ses kayıyor mu bak',
+      recap: 'Windows mikrofonu düzeldi. Uzun kayıt testi henüz yapılmadı.',
+      lastReply: null,
+      openSteps: [{ text: '20 dakikalık kayıtta senkronu ölç', isActive: true }],
+      insideWork: true,
+    },
+    {
+      id: 'b',
+      title: 'Ayarlar ekranı çevirisi',
+      lastAt: NOW - 5 * DAY,
+      branch: 'test-normal',
+      worktree: 'ses-senkron',
+      lastPrompt: null,
+      recap: 'Ayarlar ekranı beş dile çevrildi.',
+      lastReply: null,
+      openSteps: [],
+      insideWork: false,
+    },
+  ],
+  sessionDays: ['2026-11-20', '2026-11-25'],
+  notes: [{ text: 'Yarın ilk iş 20 dakikalık kayıtta sese bak', at: NOW - 3 * DAY, branch: 'test-normal' }],
+  scanned: 2,
+  memorySavedAt: NOW - 5 * 60_000,
+  memoryCount: 2,
+  error: null,
+}
+
+const PANE = {
+  plugin: 'where-i-left-off',
+  component: 'Pane',
+  requestId: 'where-i-left-off',
+  props: {
+    title: 'Where I Left Off',
+    isFocused: false,
+    bodyColumns: 48,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 40 },
+    view: {},
+  },
+} as const
+
+test('a transcript tail gives its title, recap, last prompt and open steps', async () => {
+  const rows = [
+    '{"type":"user","uuid":"u0","timestamp":"2026-11-19T08:00:00.000Z","gitBranch":"main","message":{"role":"user","content":"önce"}}',
+    '{"type":"custom-title","customTitle":"Windows ses kaydı","sessionId":"s"}',
+    '{"type":"last-prompt","lastPrompt":"@\\"/Users/me/Downloads/kayit.mov\\" uzun kayıtta ses kayıyor mu bak","sessionId":"s"}',
+    '{"parentUuid":"u0","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__ccd_turn__wrap_up","input":{"recap":"Mikrofon düzeldi."}}]},"type":"assistant","uuid":"a1","timestamp":"2026-11-20T08:00:00.000Z","gitBranch":"test-normal"}',
+    '{"parentUuid":"a1","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"mcp__ccd_turn__update_plan","input":{"items":[{"content":"Kaydı başlat","status":"completed"},{"content":"Senkronu ölç","status":"in_progress"}]}}]},"type":"assistant","uuid":"a2","timestamp":"2026-11-20T09:00:00.000Z","gitBranch":"test-normal"}',
+    '{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-27T10:00:00.000Z","content":"sonra"}',
+  ]
+  const tail = parseTail(rows.join('\n'), true)
+
+  expect(tail.title).toBe('Windows ses kaydı')
+  expect(tail.recap).toBe('Mikrofon düzeldi.')
+  expect(tail.lastPrompt).toBe('[kayit.mov] uzun kayıtta ses kayıyor mu bak')
+  expect(tail.branch).toBe('test-normal')
+  expect(tail.lastAt).toBe(Date.parse('2026-11-20T09:00:00.000Z'))
+  // The plan came after the recap, so its unfinished step is still open.
+  expect(tail.openSteps).toEqual([{ text: 'Senkronu ölç', isActive: true }])
+  // A queued prompt is no work: its day is not counted.
+  expect(tail.days.includes('2026-11-27')).toBe(false)
+})
+
+test('the pane shows the note, the last session, the gap and resumes, on every surface', async ($, on) => {
+  let filled = ''
+  on('clock.now', () => ({ value: NOW }))
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      : e.key === 'loading'
+        ? { value: { value: false, version: 1 } }
+        : e.key === 'lang'
+          ? { value: { value: 'tr', version: 1 } }
+          : { value: { value: undefined, version: 0 } },
+  )
+  on('prompt.fill', (_, e) => {
+    filled = e.text
+    return { isFilled: true, text: e.text, cursor: e.text.length }
+  })
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect(await ui.find({ type: 'Text', text: /Yarın ilk iş/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^Windows ses kaydı$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Senkronu ölç|senkronu ölç/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Aradaki 11 günün işi/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /8 dosya commitlenmemiş/ })).toBeDefined()
+
+    await ui.press({ key: 'resume' })
+    expect(filled).toContain('Kaldığımız yerden devam edelim.')
+    expect(filled).toContain('20 dakikalık kayıtta senkronu ölç')
+    await ui.unmount()
+  }
+})
+
+test('as a widget the pane is a glance', async ($, on) => {
+  on('clock.now', () => ({ value: NOW }))
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      : { value: { value: undefined, version: 0 } },
+  )
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } })
+
+  expect((await ui.find({ type: 'Text', text: /Yarın ilk iş/ }))?.text).toBe('Yarın ilk iş 20 dakikalık kayıtta sese bak')
+  expect(await ui.find({ type: 'Button' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('before the first scan the pane says it is reading, in English by default', async ($, on) => {
+  on('clock.now', () => ({ value: NOW }))
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect(await ui.find({ type: 'Text', text: /Everything is read on this computer/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the first prompt of a new conversation carries where you left off, once, unless memory is off', async ($, on) => {
+  let isOff = false
+  let turns = 0
+  const seen: (readonly string[] | undefined)[] = []
+  on('clock.now', () => ({ value: NOW }))
+  on('session.turns', () => ({ value: turns }))
+  on('store.get', (_, e) => ({ value: e.key === 'autoMemory' && isOff ? false : undefined }))
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      : { value: { value: undefined, version: 0 } },
+  )
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context)
+    return { text: e.text, context: e.context }
+  })
+
+  isOff = true
+  await $.prompt.submit({ text: 'selam', wait: false, origin: { kind: 'composer' } })
+  expect(seen[0]?.some(c => c.includes('Where the user left off')) ?? false).toBe(false)
+
+  isOff = false
+  await $.prompt.submit({ text: 'nerede kalmıştık?', wait: false, origin: { kind: 'composer' } })
+  const note = seen[1]?.find(c => c.includes('Where the user left off'))
+  expect(note).toContain('Last working session: "Windows ses kaydı"')
+  expect(note).toContain('Yarın ilk iş 20 dakikalık kayıtta sese bak')
+  expect(note).toContain('8 uncommitted files')
+  expect(note).toContain('3 days ago')
+  expect(note).toContain('Lines of work here')
+
+  turns = 1
+  await $.prompt.submit({ text: 'devam', wait: false, origin: { kind: 'composer' } })
+  expect(seen[2]?.some(c => c.includes('Where the user left off')) ?? false).toBe(false)
+})
+
+test('the note picks the session that worked here, and says nothing for an empty project', async () => {
+  const chatty = { ...SNAP.sessions[1]!, id: 'c', title: 'Slack kontrolü', lastAt: NOW - DAY, insideWork: false }
+  const note = memoryNote({ ...SNAP, sessions: [chatty, ...SNAP.sessions] }, NOW)
+  expect(note).toContain('Last working session: "Windows ses kaydı"')
+  expect(memoryNote({ ...SNAP, sessions: [], notes: [] }, NOW)).toBe(null)
+})
+
+test('only going into a folder counts as working there', async () => {
+  const home = '/Users/y'
+  expect(workFolders('du -sh ~/proje/a ~/Library/Caches', home)).toEqual([])
+  expect(workFolders('cd ~/proje/a && npm test', home)).toEqual(['/Users/y/proje/a'])
+  expect(workFolders('git -C /Users/y/proje/b log -1', home)).toEqual(['/Users/y/proje/b'])
+
+  const root = '/Users/y/proje/a'
+  const elsewhere: Touched = { size: 1, edits: [['/Users/y/proje/b/x.ts', 4]], cmds: [['/Users/y/proje/b', 3]] }
+  const here: Touched = { size: 1, edits: [['/Users/y/proje/a/x.ts', 1]], cmds: [['/Users/y/proje/b', 3]] }
+  expect(judgeWork(elsewhere, root, home).away).toBe('/Users/y/proje/b')
+  const v = judgeWork(here, root, home)
+  expect(v.away).toBe(null)
+  expect(v.insideEdits).toBe(1)
+})
+
+test('in English the pane speaks English, lists the workstreams and shows the saved memory', async ($, on) => {
+  let filled = ''
+  on('clock.now', () => ({ value: NOW }))
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-3', value: SNAP }, version: 1 } }
+      : e.key === 'lang'
+        ? { value: { value: 'en', version: 1 } }
+        : { value: { value: undefined, version: 0 } },
+  )
+  on('prompt.fill', (_, e) => {
+    filled = e.text
+    return { isFilled: true, text: e.text, cursor: e.text.length }
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: 'UNFINISHED STEPS' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'WORKSTREAMS' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'worktree ses-senkron' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Memory saved 5 min ago · 2 sessions/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /11 days of work are not in git yet/ })).toBeDefined()
+  await ui.press({ key: 'resume' })
+  expect(filled).toContain("Let's pick up where we left off.")
+  await ui.unmount()
+})
+
+test('workstreams come from what the sessions recorded, newest first', async () => {
+  const streams = workstreams(SNAP.sessions)
+  expect(streams.map(s => s.label)).toEqual(['test-normal', 'worktree ses-senkron'])
+})
+
+test('saved memory keeps sessions whose transcripts are gone; the live card wins; hidden ones go', async () => {
+  const live = [{ ...SNAP.sessions[0]!, recap: 'yeni özet' }]
+  const saved = [{ ...SNAP.sessions[0]!, recap: 'eski özet' }, { ...SNAP.sessions[1]!, id: 'old', lastAt: NOW - 40 * DAY }, SNAP.sessions[1]!]
+  const merged = mergeSessions(live, saved, new Set(['b']))
+  expect(merged.map(c => c.id)).toEqual(['a', 'old'])
+  expect(merged[0]?.recap).toBe('yeni özet')
+})

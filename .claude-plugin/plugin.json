@@ -1,0 +1,11 @@
+{
+  "name": "where-i-left-off",
+  "version": "1.0.0",
+  "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project, read from your own earlier sessions and git on your computer. Adds a side panel, notes for your future self and a one-click briefing. English and Turkish.",
+  "author": { "name": "Yıldız Dikme", "url": "https://github.com/YildizDikme" },
+  "homepage": "https://github.com/YildizDikme/claude-memory",
+  "repository": "https://github.com/YildizDikme/claude-memory",
+  "license": "MIT",
+  "keywords": ["memory", "context", "resume", "sessions", "git", "panel"],
+  "types": "./types/index.d.ts"
+}
