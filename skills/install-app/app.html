@@ -104,7 +104,7 @@ button { cursor: pointer; }
 .list-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-3); padding: 10px 10px 6px; }
 .proj {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center;
-  width: 100%; text-align: left; background: none; border: 0; border-radius: var(--r-md);
+  width: 100%; text-align: start; background: none; border: 0; border-radius: var(--r-md);
   padding: 8px 10px;
 }
 .proj:hover { background: var(--surface-2); }
@@ -152,9 +152,45 @@ button { cursor: pointer; }
 .chip.warn { color: var(--warn); background: var(--warn-soft); border-color: var(--warn-line); }
 .chip .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; align-items: center; gap: 8px; flex: none; }
-.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
-.seg button { border: 0; background: none; font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; padding: 4px 9px; border-radius: 6px; color: var(--fg-3); }
-.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.lang-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; box-sizing: border-box; max-width: 168px;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 8px; color: var(--fg-2);
+  padding: 0 9px; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.lang-btn:hover, .lang-btn[aria-expanded="true"] { color: var(--fg); border-color: var(--line-strong); }
+.lang-btn svg { flex: none; }
+.lang-cur { overflow: hidden; text-overflow: ellipsis; min-width: 0; unicode-bidi: isolate; }
+.lang-dot { display: none; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+.lang-btn.busy .lang-dot { display: inline-block; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+.lang-menu {
+  position: fixed; z-index: 30; top: 0; left: 0; box-sizing: border-box;
+  width: min(296px, calc(100vw - 32px)); max-height: min(580px, calc(100vh - 24px)); overflow-y: auto;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: var(--shadow); padding: 6px;
+}
+.lang-head { font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--fg-3); padding: 6px 8px 4px; }
+.lang-list { display: flex; flex-direction: column; }
+.lang-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.lang-opt {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  width: 100%; text-align: start; border: 0; background: none; border-radius: var(--r-sm); padding: 6px 8px; font-size: 13px;
+}
+.lang-opt:hover, .lang-opt:focus-visible { background: var(--surface-2); }
+.lang-opt:focus-visible { outline-offset: -2px; }
+.lang-opt[aria-current="true"] .lang-name { font-weight: 600; }
+.lang-check { display: grid; place-items: center; color: var(--accent); }
+.lang-name { overflow-wrap: anywhere; unicode-bidi: isolate; line-height: 1.35; }
+.lang-sub { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; unicode-bidi: isolate; }
+.lang-other { display: flex; gap: 6px; padding: 8px 4px 4px; margin-top: 4px; border-top: 1px solid var(--line); }
+.lang-other input {
+  flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+  padding: 5px 9px; font-size: 12.5px; outline: none;
+}
+.lang-other input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lang-other input[aria-invalid="true"] { border-color: var(--warn); }
+.lang-other .btn { padding: 5px 10px; font-size: 12.5px; }
+.lang-err { margin: 2px 6px 4px; font-size: 12px; color: var(--warn); }
 .icon-btn {
   display: inline-grid; place-items: center; width: 30px; height: 30px;
   border: 1px solid var(--line); background: var(--surface); border-radius: 8px; color: var(--fg-2);
@@ -292,7 +328,7 @@ button { cursor: pointer; }
 
 /* ---------------------------------------------------------- gates & states */
 .gate { height: 100%; display: grid; place-items: center; padding-block: 56px 32px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); overflow-y: auto; box-sizing: border-box; }
-.gate-card { max-width: 460px; width: 100%; text-align: left; }
+.gate-card { max-width: 460px; width: 100%; text-align: start; }
 .gate-card .icon { width: 72px; height: 72px; border-radius: 17px; box-shadow: var(--shadow); display: block; margin-bottom: 22px; }
 .gate-card h1 { font: 700 30px/1.15 var(--display); letter-spacing: -0.02em; margin: 0 0 10px; text-wrap: balance; }
 .gate-card > p { color: var(--fg-2); font-size: 15px; line-height: 1.6; margin: 0 0 22px; }
@@ -323,7 +359,7 @@ button { cursor: pointer; }
   .days { grid-template-columns: 50px repeat(14, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sk, .icon-btn.spin svg { animation: none; }
+  .sk, .icon-btn.spin svg, .lang-dot { animation: none; }
   .toast { transition: none; }
 }
 </style>
@@ -357,8 +393,8 @@ const T = {
     noProjectsHint: "Claude Code'da bir projede çalıştığında burada görünür.",
     noMatch: "Aramana uyan proje yok.",
     refresh: "Yenile",
-    sessions: n => `${n} oturum`,
-    changes: n => `${n} değişiklik`,
+    sessions: "{n} oturum",
+    changes: "{n} değişiklik",
     noteLabel: "Kendine bıraktığın not",
     delete: "Sil",
     leftOff: "Kaldığın yer",
@@ -375,7 +411,7 @@ const T = {
     briefAsk: "Claude'a sor: nerede kaldım?",
     briefWhat: "Son oturumları, git durumunu ve notlarını birlikte okuyup sana kısa bir durum ve ilk adımları yazar.",
     briefAgain: "Yeniden sor",
-    briefMade: when => `${when} hazırlandı`,
+    briefMade: "{when} hazırlandı",
     briefOff: "Claude'a soru sorma bu pencerede kullanılamıyor.",
     briefFail: "Claude şu an cevap veremedi. Biraz sonra tekrar dene.",
     briefLimit: "Kullanım sınırına takıldın. Biraz bekleyip tekrar dene.",
@@ -388,27 +424,27 @@ const T = {
     notRepo: "Bu klasör bir git deposu değil.",
     folderGone: "Projenin klasörü bu Mac'te bulunamadı.",
     clean: "Çalışma alanı temiz",
-    dirty: n => `${n} dosya commitlenmemiş`,
-    more: n => `ve ${n} dosya daha`,
+    dirty: "{n} dosya commitlenmemiş",
+    more: "ve {n} dosya daha",
     showAll: "Tümünü göster",
     commits: "Son commitler",
-    worktrees: n => `Worktree'ler · ${n}`,
+    worktrees: "Worktree'ler · {n}",
     mainFolder: "ana klasör",
     cleanShort: "temiz",
     gapTitle: "Aradaki iş henüz git'te değil",
-    gapText: (c, s) => `Son commit ${c}, Claude'la son çalışma ${s}.`,
+    gapText: "Son commit {commit}, Claude'la son çalışma {session}.",
     twoWeeks: "Son 14 gün",
     claudeRow: "Claude",
     commitRow: "Commit",
     legendClaude: "Claude'la çalıştığın gün",
     legendCommit: "Commit attığın gün",
     earlier: "Önceki oturumlar",
-    scanned: n => `${n} oturum tarandı`,
-    updated: t => `${t} itibarıyla`,
+    scanned: "{n} oturum tarandı",
+    updated: "{time} itibarıyla",
     local: "Her şey bu bilgisayarda okunur",
     loading: "Oturumlar ve git okunuyor…",
     readFail: "Bu proje okunurken bir sorun çıktı:",
-    justNow: "az önce", min: n => `${n} dk önce`, hour: n => `${n} sa önce`, yesterday: "dün", days: n => `${n} gün önce`,
+    justNow: "az önce", min: "{n} dk önce", hour: "{n} sa önce", yesterday: "dün", days: "{n} gün önce",
     untitled: "Adsız oturum",
     pinnedLabel: "Sabitlenenler",
     topWorked: "En çok çalıştıkların",
@@ -417,13 +453,32 @@ const T = {
     unpin: "Sabitlemeyi kaldır",
     awayLabel: "Başka klasörde çalışan oturumlar",
     awayHint: "Bu klasörde açıldılar ama çoğunlukla başka bir klasördeki dosyaları değiştirdiler, o yüzden kaldığın yere sayılmadılar.",
-    awayTo: (f) => `${f} üzerinde çalıştı`,
+    awayTo: "{folder} üzerinde çalıştı",
     notHere: "Bu oturum bu projeye ait değil",
     awayManual: "sen ayırdın",
     restore: "Geri al",
-    fromFolder: (f) => `${f} klasöründen açıldı`,
+    fromFolder: "{folder} klasöründen açıldı",
     virtualChip: "Başka klasörlerde açılan oturumlardan",
     windowsNote: "Bu uygulama macOS için yazıldı.",
+    language: "Dil",
+    langAuto: "Otomatik (cihaz dili)",
+    langDevice: "Cihaz dili",
+    langOther: "Başka bir dil kodu",
+    langOtherHint: "Dil kodu, ör. pl, sv, vi",
+    langUse: "Kullan",
+    langBad: "Bu dil kodu tanınmadı.",
+    langTranslating: "Arayüz bu dile çevriliyor…",
+    langFailed: "Arayüz şu an çevrilemedi; İngilizce gösteriliyor.",
+    briefRole: "Sen bir yazılımcının proje hafızasısın. Aşağıda bir projenin son Claude Code oturumlarından çıkarılmış bilgiler, git durumu ve kullanıcının kendine bıraktığı notlar var. Kullanıcı projeye geri döndü ve 'en son nerede kalmıştım?' diye soruyor.",
+    briefRules: "Kurallar: Yalnızca verilen bilgiye dayan, hiçbir şey uydurma. {language}, sade ve kısa yaz. Biçim (Markdown): ilk satır kalın tek bir cümle, en son ne üzerinde çalışıldığı. Sonra bir ya da iki cümle: ne bitti, ne yarım kaldı. Sonra '**İlk adım**' başlığı altında en fazla 3 madde. Commitlenmemiş ya da worktree'lere dağılmış iş varsa tek cümleyle söyle. Kullanıcının notu varsa ona öncelik ver. 130 kelimeyi geçme, selamlama ekleme.",
+    resumeOpen: "Kaldığımız yerden devam edelim.",
+    resumeLast: "Son oturum: \"{title}\"{details}.",
+    resumeBranch: "dal {branch}",
+    resumeWorktree: "worktree {worktree}",
+    resumeRecap: "O oturumun özeti: {recap}",
+    resumeSteps: "Yarım kalan adımlar:",
+    resumeNote: "Kendime bıraktığım not: {note}",
+    resumeClose: "Önce durumu kısaca kontrol et (git status, ilgili dosyalar), sonra ilk açık adımla başla.",
   },
   en: {
     app: "Where I Left Off",
@@ -448,8 +503,8 @@ const T = {
     noProjectsHint: "Projects appear here once you work in them with Claude Code.",
     noMatch: "No project matches your search.",
     refresh: "Refresh",
-    sessions: n => `${n} ${n === 1 ? "session" : "sessions"}`,
-    changes: n => `${n} ${n === 1 ? "change" : "changes"}`,
+    sessions: { one: "{n} session", other: "{n} sessions" },
+    changes: { one: "{n} change", other: "{n} changes" },
     noteLabel: "Your note to yourself",
     delete: "Delete",
     leftOff: "Where you left off",
@@ -466,7 +521,7 @@ const T = {
     briefAsk: "Ask Claude: where did I leave off?",
     briefWhat: "Reads your recent sessions, git state and notes together and writes a short status with your first steps.",
     briefAgain: "Ask again",
-    briefMade: when => `Written ${when}`,
+    briefMade: "Written {when}",
     briefOff: "Asking Claude isn't available in this window.",
     briefFail: "Claude couldn't answer right now. Try again in a moment.",
     briefLimit: "You've hit a usage limit. Wait a bit and try again.",
@@ -479,27 +534,27 @@ const T = {
     notRepo: "This folder isn't a git repository.",
     folderGone: "The project's folder isn't on this Mac anymore.",
     clean: "Working tree clean",
-    dirty: n => `${n} uncommitted ${n === 1 ? "file" : "files"}`,
-    more: n => `and ${n} more`,
+    dirty: { one: "{n} uncommitted file", other: "{n} uncommitted files" },
+    more: { one: "and {n} more", other: "and {n} more" },
     showAll: "Show all",
     commits: "Recent commits",
-    worktrees: n => `Worktrees · ${n}`,
+    worktrees: "Worktrees · {n}",
     mainFolder: "main folder",
     cleanShort: "clean",
     gapTitle: "Recent work isn't in git yet",
-    gapText: (c, s) => `Last commit ${c}, last Claude session ${s}.`,
+    gapText: "Last commit {commit}, last Claude session {session}.",
     twoWeeks: "Last 14 days",
     claudeRow: "Claude",
     commitRow: "Commit",
     legendClaude: "Worked with Claude",
     legendCommit: "Committed",
     earlier: "Earlier sessions",
-    scanned: n => `${n} ${n === 1 ? "session" : "sessions"} read`,
-    updated: t => `as of ${t}`,
+    scanned: { one: "{n} session read", other: "{n} sessions read" },
+    updated: "as of {time}",
     local: "Everything is read on this computer",
     loading: "Reading sessions and git…",
     readFail: "Something went wrong reading this project:",
-    justNow: "just now", min: n => `${n} min ago`, hour: n => `${n} h ago`, yesterday: "yesterday", days: n => `${n} days ago`,
+    justNow: "just now", min: "{n} min ago", hour: "{n} h ago", yesterday: "yesterday", days: "{n} days ago",
     untitled: "Untitled session",
     pinnedLabel: "Pinned",
     topWorked: "Most worked on",
@@ -508,15 +563,245 @@ const T = {
     unpin: "Unpin",
     awayLabel: "Sessions that worked elsewhere",
     awayHint: "They were opened in this folder but mostly changed files in another one, so they don't count as where you left off.",
-    awayTo: (f) => `worked on ${f}`,
+    awayTo: "worked on {folder}",
     notHere: "This session isn't about this project",
     awayManual: "moved by you",
     restore: "Undo",
-    fromFolder: (f) => `opened from ${f}`,
+    fromFolder: "opened from {folder}",
     virtualChip: "From sessions opened in other folders",
     windowsNote: "This app is made for macOS.",
+    language: "Language",
+    langAuto: "Automatic (device language)",
+    langDevice: "Device language",
+    langOther: "Another language code",
+    langOtherHint: "Language code, e.g. pl, sv, vi",
+    langUse: "Use",
+    langBad: "That language code isn't known.",
+    langTranslating: "Translating the interface…",
+    langFailed: "Couldn't translate the interface right now; showing English.",
+    briefRole: "You are a developer's project memory. Below is what was taken from a project's recent Claude Code sessions, its git state and the notes the user left themselves. The user is back and asks: 'where did I leave off?'",
+    briefRules: "Rules: Use only the information given, invent nothing. Write in plain, short {language}. Format (Markdown): the first line is one bold sentence saying what was last worked on. Then one or two sentences: what's done, what's unfinished. Then up to 3 bullets under '**First steps**'. If work is uncommitted or spread over worktrees, say so in one sentence. If the user left a note, put it first. Stay under 130 words, no greeting.",
+    resumeOpen: "Let's pick up where we left off.",
+    resumeLast: "Last session: \"{title}\"{details}.",
+    resumeBranch: "branch {branch}",
+    resumeWorktree: "worktree {worktree}",
+    resumeRecap: "Its recap: {recap}",
+    resumeSteps: "Unfinished steps:",
+    resumeNote: "My note to myself: {note}",
+    resumeClose: "First check where things stand (git status, the relevant files), then start with the first open step.",
   },
 };
+
+// ------------------------------------------------------------------ languages
+// The app speaks the device's language. Turkish and English are written by hand;
+// any other language is the English table translated once by Claude and kept in
+// localStorage and in ~/.nerede-kaldim/i18n/. Until then, English.
+const HAND = new Set(["tr", "en"]);
+// Relative times in other languages come from Intl.RelativeTimeFormat, not a translation.
+const HAND_ONLY = new Set(["justNow", "min", "hour", "yesterday", "days"]);
+const RTL = new Set(["ar", "he", "iw", "fa", "ur", "ps", "yi", "ckb", "sd", "ug", "dv"]);
+const PLURAL_CATS = ["zero", "one", "two", "few", "many", "other"];
+const I18N = { tables: Object.create(null), entries: Object.create(null), busy: new Set(), tried: new Set(), translating: null };
+
+const baseOf = (tag) => String(tag || "en").split(/[-_]/)[0].toLowerCase();
+function canonTag(value) {
+  const raw = String(value ?? "").trim().replace(/_/g, "-");
+  if (!raw || raw.length > 35) return null;
+  try { return Intl.getCanonicalLocales(raw)[0] || null; } catch { return null; }
+}
+function deviceLang() {
+  const list = navigator.languages?.length ? navigator.languages : [navigator.language || "en"];
+  for (const l of list) { const c = canonTag(l); if (c) return c; }
+  return "en";
+}
+function savedLang() {
+  try { return canonTag(localStorage.getItem("nk-lang")); } catch { return null; }
+}
+function pickLang() {
+  return savedLang() || deviceLang();
+}
+function minTag(tag) {
+  try { return new Intl.Locale(tag).minimize().toString(); } catch { return tag; }
+}
+function scriptOf(tag) {
+  try { return new Intl.Locale(tag).maximize().script || ""; } catch { return ""; }
+}
+// What a translation is made for: the language, plus its script when that is not the usual one (zh-Hant).
+function targetTag(tag) {
+  const base = baseOf(tag);
+  const script = scriptOf(tag);
+  return script && script !== scriptOf(base) ? `${base}-${script}` : base;
+}
+// A language's name, written in `inLang`.
+function langName(tag, inLang = tag) {
+  try {
+    const name = new Intl.DisplayNames([inLang], { type: "language" }).of(minTag(tag));
+    if (name) return name;
+  } catch {}
+  return tag;
+}
+function ownName(tag) {
+  const name = langName(tag, tag);
+  try { return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1); } catch { return name; }
+}
+function knownLang(tag) {
+  try { return !!new Intl.DisplayNames(["en"], { type: "language", fallback: "none" }).of(tag); } catch { return false; }
+}
+
+const INTL = new Map();
+function intl(Ctor, lang, options = {}) {
+  const key = `${Ctor.name}|${lang}|${JSON.stringify(options)}`;
+  let f = INTL.get(key);
+  if (!f) {
+    try { f = new Ctor(lang, options); } catch { f = new Ctor("en", options); }
+    INTL.set(key, f);
+  }
+  return f;
+}
+
+const holes = (s) => [...new Set(String(s).match(/\{\w+\}/g) || [])].sort();
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+// A string, or an object of CLDR plural forms ({one, other, …}), with {named} placeholders.
+function fill(v, params, lang) {
+  if (v && typeof v === "object") {
+    let cat = "other";
+    try { cat = intl(Intl.PluralRules, lang).select(Number(params.n)); } catch {}
+    v = v[cat] ?? v.other ?? "";
+  }
+  return String(v).replace(/\{(\w+)\}/g, (m, k) => {
+    if (!Object.hasOwn(params, k)) return m;
+    const x = params[k];
+    return typeof x === "number" && Number.isFinite(x) ? intl(Intl.NumberFormat, lang).format(x) : String(x ?? "");
+  });
+}
+// The text for a key and the language it is written in: the hand table, the translation, or English.
+function lookup(key) {
+  const b = baseOf(S.lang);
+  if (Object.hasOwn(T, b) && T[b][key] !== undefined) return [T[b][key], S.lang];
+  const table = I18N.tables[b];
+  if (table && table[key] !== undefined) return [table[key], S.lang];
+  return [T.en[key], "en"];
+}
+function t(key, params) {
+  const [v, lang] = lookup(key);
+  if (v === undefined) return key;
+  if (params === undefined && typeof v === "string") return v;
+  if (params === null || typeof params !== "object") params = { [(holes(typeof v === "string" ? v : v.other)[0] || "{n}").slice(1, -1)]: params };
+  return fill(v, params, lang);
+}
+// The language the page is actually showing right now.
+function shownLang() {
+  const b = baseOf(S.lang);
+  return HAND.has(b) || (I18N.tables[b] && Object.keys(I18N.tables[b]).length) ? S.lang : "en";
+}
+
+// ---- translations: checking and keeping
+const i18nKeys = () => Object.keys(T.en).filter((k) => !HAND_ONLY.has(k));
+function hashOf(v) {
+  const s = JSON.stringify(v);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+// A translated value is kept only if it has the English value's shape and placeholders.
+function checkValue(key, value) {
+  const en = T.en[key];
+  if (en === undefined || value === undefined || value === null) return undefined;
+  const enText = typeof en === "string" ? en : en.other;
+  const want = holes(enText);
+  const fits = (s, exact) => typeof s === "string" && s.trim() !== "" && s.length <= enText.length * 4 + 160
+    && (exact ? sameList(holes(s), want) : holes(s).every((h) => want.includes(h)));
+  if (typeof value === "string") return fits(value, true) ? value : undefined;
+  if (typeof value !== "object" || Array.isArray(value) || typeof en === "string") return undefined;
+  if (!fits(value.other, true)) return undefined;
+  const out = {};
+  for (const c of PLURAL_CATS) {
+    if (value[c] === undefined) continue;
+    if (!fits(value[c], c === "other")) return undefined;
+    out[c] = value[c];
+  }
+  return out;
+}
+// A stored translation, checked key by key against today's English. `src` holds the
+// English each kept value was made from, `tried` every key already asked for.
+function useEntry(tag, entry) {
+  if (!entry || typeof entry !== "object" || !entry.strings || typeof entry.strings !== "object") return null;
+  if (entry.tag && scriptOf(entry.tag) !== scriptOf(tag)) return null;
+  const out = { v: 1, tag: String(entry.tag || tag), at: Number(entry.at) || 0, strings: {}, src: {}, tried: {} };
+  for (const k of i18nKeys()) {
+    const h = hashOf(T.en[k]);
+    if (entry.tried?.[k] === h) out.tried[k] = h;
+    if (entry.src?.[k] !== h) continue;
+    const v = checkValue(k, entry.strings[k]);
+    if (v !== undefined) { out.strings[k] = v; out.src[k] = h; out.tried[k] = h; }
+  }
+  return out;
+}
+function mergeTranslation(entry, tag, keys, got) {
+  const out = entry
+    ? { ...entry, strings: { ...entry.strings }, src: { ...entry.src }, tried: { ...entry.tried } }
+    : { v: 1, tag, at: 0, strings: {}, src: {}, tried: {} };
+  for (const k of keys) {
+    const h = hashOf(T.en[k]);
+    out.tried[k] = h;
+    const v = checkValue(k, got?.[k]);
+    if (v !== undefined) { out.strings[k] = v; out.src[k] = h; }
+    else if (out.src[k] !== h) { delete out.strings[k]; delete out.src[k]; }
+  }
+  out.tag = tag;
+  out.at = Date.now();
+  return out;
+}
+// Keys still to ask for: never asked (automatic), or not yet translated (when the person picks the language).
+const pendingKeys = (entry, strict) => i18nKeys().filter((k) => (strict ? entry?.src?.[k] : entry?.tried?.[k]) !== hashOf(T.en[k]));
+function setEntry(base, entry) {
+  I18N.entries[base] = entry || null;
+  if (entry && Object.keys(entry.strings).length) I18N.tables[base] = entry.strings;
+  else delete I18N.tables[base];
+}
+function readLocalEntry(base, tag) {
+  try { return useEntry(tag, JSON.parse(localStorage.getItem(`nk-i18n-${base}`) || "null")); } catch { return null; }
+}
+// Claude's reply as JSON: the whole reply, a fenced block, the outer braces, or the complete part of a cut-off reply.
+function looseJson(text) {
+  const s = String(text || "").trim();
+  const tries = [s];
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) tries.push(fence[1]);
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a >= 0 && b > a) tries.push(s.slice(a, b + 1));
+  for (const x of tries) { try { return JSON.parse(x); } catch {} }
+  if (a < 0) return null;
+  let body = s.slice(a);
+  for (let i = 0; i < 400; i++) {
+    const cut = body.lastIndexOf(",");
+    if (cut <= 0) break;
+    body = body.slice(0, cut);
+    for (const end of ["}", "}}"]) { try { return JSON.parse(body + end); } catch {} }
+  }
+  return null;
+}
+function translationPrompt(tag, source) {
+  const target = targetTag(tag);
+  const name = langName(target, "en");
+  let cats = ["one", "other"];
+  try { cats = new Intl.PluralRules(tag).resolvedOptions().pluralCategories; } catch {}
+  return [
+    `Translate the interface text of a small Mac app for developers from English into ${name} (language tag ${tag}).`,
+    `The app is called "Where I Left Off". When someone comes back to a project, it reads their Claude Code sessions, git state and their own notes, and shows what they were doing, what is unfinished and what to do first. Claude Code is Anthropic's coding tool; a "session" is one Claude Code conversation.`,
+    "",
+    "Rules:",
+    "- Reply with only one JSON object and no other text: exactly the keys below, unchanged, each with its translated value.",
+    "- Keep every placeholder in curly braces exactly as written, such as {n}, {when} or {folder}: do not translate, rename, drop or add any.",
+    "- Short interface wording: buttons, labels and hints, plain and friendly, the way a well-made app in this language reads.",
+    `- Technical words (git, commit, worktree, branch, Claude, Claude Code, Markdown) the way developers who speak ${name} usually write them; product names stay as they are.`,
+    `- A value that is an object holds plural forms. Return an object with exactly these keys: ${cats.map((c) => `"${c}"`).join(", ")} (the plural categories of ${name}), each the whole text for that number form, with {n} where the number goes.`,
+    "- briefRole and briefRules are instructions for an AI model: translate their meaning faithfully, keep the Markdown markers (**) and translate the quoted heading.",
+    "- Keep symbols such as · › … ⌘; use this language's own punctuation and quotation marks.",
+    "",
+    JSON.stringify(source, null, 1),
+  ].join("\n");
+}
 
 // ------------------------------------------------------------------ state
 const S = {
@@ -540,22 +825,27 @@ const S = {
   gate: null,
   cache: new Map(),
 };
-const t = (key, ...args) => { const v = T[S.lang][key] ?? T.en[key]; return typeof v === "function" ? v(...args) : v; };
+setEntry(baseOf(S.lang), HAND.has(baseOf(S.lang)) ? null : readLocalEntry(baseOf(S.lang), S.lang));
 
-function pickLang() {
-  try {
-    const saved = localStorage.getItem("nk-lang");
-    if (saved === "tr" || saved === "en") return saved;
-  } catch {}
-  const langs = navigator.languages?.length ? navigator.languages : [navigator.language || "en"];
-  return String(langs[0] || "en").toLowerCase().startsWith("tr") ? "tr" : "en";
-}
-function setLang(lang) {
-  S.lang = lang;
-  try { localStorage.setItem("nk-lang", lang); } catch {}
+function syncDocLang() {
+  const lang = shownLang();
   document.documentElement.lang = lang;
+  document.documentElement.dir = RTL.has(baseOf(lang)) ? "rtl" : "ltr";
   document.title = t("app");
+}
+// The person's own choice (a language tag), or null for the device language.
+function chooseLang(tag) {
+  try { if (tag) localStorage.setItem("nk-lang", tag); else localStorage.removeItem("nk-lang"); } catch {}
+  const next = tag || deviceLang();
+  try { localStorage.removeItem(`nk-i18n-skip-${baseOf(next)}`); } catch {}
+  setLang(next, { explicit: true });
+}
+function setLang(tag, { explicit = false } = {}) {
+  S.lang = tag;
+  const base = baseOf(tag);
+  if (!HAND.has(base) && !I18N.entries[base]) setEntry(base, readLocalEntry(base, tag));
   render();
+  ensureStrings({ explicit });
 }
 
 // ------------------------------------------------------------------ helpers
@@ -572,20 +862,23 @@ const str = (v) => (typeof v === "string" && v.trim() !== "" ? v : null);
 const parse = (line) => { try { const o = JSON.parse(line); return o && typeof o === "object" ? o : null; } catch { return null; } };
 const tilde = (p) => (S.home && p && p.startsWith(S.home) ? "~" + p.slice(S.home.length) : p);
 
+// Turkish and English keep their own short wording; every other language gets Intl's.
 function ago(ms) {
   if (!ms) return "";
   const now = Date.now();
+  const hand = HAND.has(baseOf(S.lang)) || typeof Intl.RelativeTimeFormat !== "function";
+  const rel = (n, unit) => intl(Intl.RelativeTimeFormat, S.lang, { numeric: "auto", style: "short" }).format(n, unit);
   const minutes = Math.max(0, now - ms) / 60000;
-  if (minutes < 2) return t("justNow");
-  if (minutes < 60) return t("min", Math.round(minutes));
+  if (minutes < 2) return hand ? t("justNow") : rel(0, "second");
+  if (minutes < 60) return hand ? t("min", { n: Math.round(minutes) }) : rel(-Math.round(minutes), "minute");
   const hours = minutes / 60;
-  if (hours < 24) return t("hour", Math.round(hours));
+  if (hours < 24) return hand ? t("hour", { n: Math.round(hours) }) : rel(-Math.round(hours), "hour");
   const days = Math.floor((now - ms) / DAY);
-  if (days <= 1) return t("yesterday");
-  if (days < 7) return t("days", days);
-  return new Intl.DateTimeFormat(S.lang === "tr" ? "tr-TR" : "en-US", { day: "numeric", month: "short" }).format(ms);
+  if (days <= 1) return hand ? t("yesterday") : rel(-1, "day");
+  if (days < 7) return hand ? t("days", { n: days }) : rel(-days, "day");
+  return intl(Intl.DateTimeFormat, S.lang, { day: "numeric", month: "short" }).format(ms);
 }
-const clock = (ms) => new Intl.DateTimeFormat(S.lang === "tr" ? "tr-TR" : "en-US", { hour: "2-digit", minute: "2-digit" }).format(ms);
+const clock = (ms) => intl(Intl.DateTimeFormat, S.lang, { hour: "2-digit", minute: "2-digit" }).format(ms);
 
 let toastTimer = 0;
 function toast(text) {
@@ -615,6 +908,102 @@ async function saveStore() {
   await S.desktop.fs.writeFile(storePath(), JSON.stringify(S.store, null, 2), "utf8");
 }
 const projStore = (key) => (S.store.projects[key] ||= { notes: [], brief: null });
+
+// ------------------------------------------------------------------ translating the interface
+// The same sampling capability the briefing uses, asked for once.
+let samplerAsk = null;
+function getSampler() {
+  if (S.sample) return Promise.resolve(S.sample);
+  if (!window.claude?.use) return Promise.resolve(null);
+  samplerAsk ||= claude.use("sample").then((s) => { if (s) S.sample = s; return s || null; }).catch(() => null);
+  return samplerAsk;
+}
+const i18nDir = () => `${S.home}/.nerede-kaldim/i18n`;
+async function readFileEntry(base, tag) {
+  if (!S.desktop?.fs || !S.home) return null;
+  try { return useEntry(tag, JSON.parse(await S.desktop.fs.readFile(`${i18nDir()}/app-${base}.json`, "utf8"))); } catch { return null; }
+}
+async function saveEntry(base, entry) {
+  try { localStorage.setItem(`nk-i18n-${base}`, JSON.stringify(entry)); } catch {}
+  if (!S.desktop?.fs || !S.home) return;
+  try {
+    await S.desktop.fs.mkdir(i18nDir(), { recursive: true });
+    await S.desktop.fs.writeFile(`${i18nDir()}/app-${base}.json`, JSON.stringify(entry, null, 2), "utf8");
+  } catch {}
+}
+// After a failed attempt the app waits before asking on its own again (a week if
+// Claude isn't allowed here, six hours otherwise); picking the language asks at once.
+const LASTING = new Set(["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"]);
+function markSkip(base, code) {
+  try { localStorage.setItem(`nk-i18n-skip-${base}`, JSON.stringify({ code: String(code || "failed"), at: Date.now() })); } catch {}
+}
+function skipped(base) {
+  try {
+    const s = JSON.parse(localStorage.getItem(`nk-i18n-skip-${base}`) || "null");
+    return !!s && Date.now() - Number(s.at) < (LASTING.has(s.code) ? 7 * 86_400_000 : 6 * 3_600_000);
+  } catch { return false; }
+}
+async function requestTranslation(sample, tag, keys) {
+  const source = {};
+  for (const k of keys) source[k] = T.en[k];
+  const result = await sample(translationPrompt(tag, source), { modelTier: "default", cache: false });
+  let data = looseJson(result?.text);
+  if (data && typeof data === "object" && !Array.isArray(data) && !keys.some((k) => k in data)) {
+    data = Object.values(data).find((v) => v && typeof v === "object" && keys.some((k) => k in v)) || null;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw { code: "invalid_json" };
+  return data;
+}
+// Show the cached translation (localStorage first, then the file), and ask Claude
+// once for whatever is still missing. Never blocks: English shows meanwhile.
+async function ensureStrings({ explicit = false } = {}) {
+  const tag = S.lang, base = baseOf(tag);
+  if (HAND.has(base)) { syncDocLang(); return; }
+  if (I18N.busy.has(base)) return;
+  I18N.busy.add(base);
+  const before = I18N.tables[base];
+  try {
+    let entry = I18N.entries[base] || readLocalEntry(base, tag);
+    if (pendingKeys(entry, true).length) {
+      const fromFile = await readFileEntry(base, tag);
+      if (fromFile && Object.keys(fromFile.strings).length >= Object.keys(entry?.strings || {}).length) {
+        entry = fromFile;
+        try { localStorage.setItem(`nk-i18n-${base}`, JSON.stringify(entry)); } catch {}
+      }
+    }
+    setEntry(base, entry);
+    if (S.lang === tag && I18N.tables[base] !== before) stringsChanged();
+    const todo = pendingKeys(entry, explicit);
+    if (!todo.length || I18N.tried.has(base) || (!explicit && skipped(base))) return;
+    const sample = await getSampler();
+    if (!sample) { if (explicit && S.lang === tag) toast(t("langFailed")); return; }
+    if (S.lang !== tag) return;
+    I18N.tried.add(base);
+    I18N.translating = base;
+    syncLangBtn();
+    let got;
+    try {
+      got = await requestTranslation(sample, tag, todo);
+    } catch (error) {
+      markSkip(base, error?.code);
+      if (explicit && S.lang === tag) toast(t("langFailed"));
+      return;
+    }
+    const next = mergeTranslation(entry, tag, todo, got);
+    setEntry(base, next);
+    await saveEntry(base, next);
+    if (S.lang !== tag) return;
+    stringsChanged();
+    if (explicit && !I18N.tables[base]) toast(t("langFailed"));
+  } finally {
+    I18N.busy.delete(base);
+    if (I18N.translating === base) { I18N.translating = null; syncLangBtn(); }
+  }
+}
+function stringsChanged() {
+  syncDocLang();
+  renderKeepingFocus();
+}
 
 // ------------------------------------------------------------------ reading projects
 const LIST_SCRIPT = `
@@ -1110,15 +1499,12 @@ async function readDetail(key) {
 
 // ------------------------------------------------------------------ briefing & resume
 function briefPrompt(project, d) {
-  const tr = S.lang === "tr";
   const notes = projStore(project.key).notes;
+  // The chosen language, named in the language the rules themselves are written in.
+  const [, rulesLang] = lookup("briefRules");
   const lines = [
-    tr
-      ? "Sen bir yazılımcının proje hafızasısın. Aşağıda bir projenin son Claude Code oturumlarından çıkarılmış bilgiler, git durumu ve kullanıcının kendine bıraktığı notlar var. Kullanıcı projeye geri döndü ve 'en son nerede kalmıştım?' diye soruyor."
-      : "You are a developer's project memory. Below is what was taken from a project's recent Claude Code sessions, its git state and the notes the user left themselves. The user is back and asks: 'where did I leave off?'",
-    tr
-      ? "Kurallar: Yalnızca verilen bilgiye dayan, hiçbir şey uydurma. Türkçe, sade ve kısa yaz. Biçim (Markdown): ilk satır kalın tek bir cümle, en son ne üzerinde çalışıldığı. Sonra bir ya da iki cümle: ne bitti, ne yarım kaldı. Sonra '**İlk adım**' başlığı altında en fazla 3 madde. Commitlenmemiş ya da worktree'lere dağılmış iş varsa tek cümleyle söyle. Kullanıcının notu varsa ona öncelik ver. 130 kelimeyi geçme, selamlama ekleme."
-      : "Rules: Use only the information given, invent nothing. Write in plain, short English. Format (Markdown): the first line is one bold sentence saying what was last worked on. Then one or two sentences: what's done, what's unfinished. Then up to 3 bullets under '**First steps**'. If work is uncommitted or spread over worktrees, say so in one sentence. If the user left a note, put it first. Stay under 130 words, no greeting.",
+    t("briefRole"),
+    t("briefRules", { language: langName(S.lang, rulesLang) }),
     "",
     `PROJECT: ${project.name}${project.path ? ` (${tilde(project.path)})` : ""}`,
     `NOW: ${new Date().toISOString()}`,
@@ -1169,17 +1555,17 @@ async function askClaude() {
 }
 
 function resumeText(project, d) {
-  const tr = S.lang === "tr";
   const c = pickLast(d);
   const note = projStore(project.key).notes[0];
-  const out = [tr ? "Kaldığımız yerden devam edelim." : "Let's pick up where we left off."];
+  const out = [t("resumeOpen")];
   if (c) {
-    out.push(tr ? `Son oturum: "${c.title}"${c.branch ? ` (dal ${c.branch})` : ""}${c.worktree ? `, worktree ${c.worktree}` : ""}.` : `Last session: "${c.title}"${c.branch ? ` (branch ${c.branch})` : ""}${c.worktree ? `, worktree ${c.worktree}` : ""}.`);
-    if (c.recap) out.push((tr ? "O oturumun özeti: " : "Its recap: ") + c.recap);
-    if (c.openSteps.length) out.push((tr ? "Yarım kalan adımlar:" : "Unfinished steps:") + "\n" + c.openSteps.map((s) => `- ${s.text}`).join("\n"));
+    const details = (c.branch ? ` (${t("resumeBranch", { branch: c.branch })})` : "") + (c.worktree ? `, ${t("resumeWorktree", { worktree: c.worktree })}` : "");
+    out.push(t("resumeLast", { title: c.title, details }));
+    if (c.recap) out.push(t("resumeRecap", { recap: c.recap }));
+    if (c.openSteps.length) out.push(t("resumeSteps") + "\n" + c.openSteps.map((s) => `- ${s.text}`).join("\n"));
   }
-  if (note) out.push((tr ? "Kendime bıraktığım not: " : "My note to myself: ") + note.text);
-  out.push(tr ? "Önce durumu kısaca kontrol et (git status, ilgili dosyalar), sonra ilk açık adımla başla." : "First check where things stand (git status, the relevant files), then start with the first open step.");
+  if (note) out.push(t("resumeNote", { note: note.text }));
+  out.push(t("resumeClose"));
   return out.join("\n");
 }
 
@@ -1235,6 +1621,9 @@ const ICON = {
   spark: `<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8l5.1-1.4z"/></svg>`,
   tick: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>`,
   warn: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 2.2 14.5 13.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.6v.1"/></svg>`,
+  globe: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.6 3.9 2.6 6.2S9.7 12.4 8 14.2C6.3 12.4 5.4 10.3 5.4 8S6.3 3.6 8 1.8z"/></svg>`,
+  chev: `<svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.5 3.8 2.5 2.5 2.5-2.5"/></svg>`,
+  check: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>`,
 };
 
 function drawIcon(size = 256) {
@@ -1302,10 +1691,31 @@ function md(text) {
 }
 
 function render() {
-  document.documentElement.lang = S.lang;
-  if (S.gate) { root.innerHTML = gateView(); bindGate(); return; }
-  root.innerHTML = `<div class="app">${sideView()}<main class="main" id="main"><div class="main-inner">${mainView()}</div></main></div>`;
-  bindApp();
+  syncDocLang();
+  if (S.gate) { root.innerHTML = gateView(); bindGate(); }
+  else {
+    root.innerHTML = `<div class="app">${sideView()}<main class="main" id="main"><div class="main-inner">${mainView()}</div></main></div>`;
+    bindApp();
+  }
+  if (LM.open) placeLangMenu();
+}
+// A render that leaves the person where they were: focus, caret and half-typed text.
+function renderKeepingFocus() {
+  const a = document.activeElement;
+  const id = a && a !== document.body ? a.id : "";
+  const key = a?.classList?.contains("proj") ? a.dataset.key : null;
+  const value = id && typeof a.value === "string" ? a.value : null;
+  let start = null, end = null;
+  try { start = a.selectionStart; end = a.selectionEnd; } catch {}
+  const scroll = document.getElementById("main")?.scrollTop || 0;
+  render();
+  const main = document.getElementById("main");
+  if (main) main.scrollTop = scroll;
+  const el = id ? document.getElementById(id) : key ? root.querySelector(`.proj[data-key="${CSS.escape(key)}"]`) : null;
+  if (!el || el.closest("#lang-menu")) return;
+  if (value !== null && id !== "q" && typeof el.value === "string") el.value = value;
+  el.focus({ preventScroll: true });
+  try { if (start !== null) el.setSelectionRange(start, end); } catch {}
 }
 function renderList() {
   const list = document.getElementById("list");
@@ -1317,12 +1727,146 @@ function renderBriefOnly() {
 }
 const skeleton = () => `<div style="display:grid;gap:9px"><div class="sk" style="width:78%"></div><div class="sk" style="width:92%"></div><div class="sk" style="width:64%"></div></div>`;
 
+// ---- language picker: one button with the language's own name, and a small list beside it.
+const LM = { open: false };
+const LANG_PICKS = [["en", "English"], ["tr", "Türkçe"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["it", "Italiano"], ["ja", "日本語"], ["zh", "中文"], ["ko", "한국어"], ["ru", "Русский"], ["ar", "العربية"], ["hi", "हिन्दी"]];
+
 function langToggle() {
-  return `<div class="seg" role="group" aria-label="Language">
-    <button data-lang="tr" aria-pressed="${S.lang === "tr"}">TR</button>
-    <button data-lang="en" aria-pressed="${S.lang === "en"}">EN</button>
-  </div>`;
+  const name = ownName(S.lang);
+  const busy = I18N.translating === baseOf(S.lang);
+  return `<button class="lang-btn${busy ? " busy" : ""}" id="lang-btn" type="button" aria-haspopup="dialog" aria-expanded="${LM.open}" aria-controls="lang-menu"
+    aria-label="${esc(t("language"))}: ${esc(name)}" title="${esc(busy ? t("langTranslating") : t("language"))}">${ICON.globe}<span class="lang-cur" lang="${esc(S.lang)}">${esc(name)}</span><span class="lang-dot" aria-hidden="true"></span>${ICON.chev}</button>`;
 }
+function syncLangBtn() {
+  const b = document.getElementById("lang-btn");
+  if (!b) return;
+  const busy = I18N.translating === baseOf(S.lang);
+  b.setAttribute("aria-expanded", String(LM.open));
+  b.classList.toggle("busy", busy);
+  b.title = busy ? t("langTranslating") : t("language");
+}
+function langMenuHtml() {
+  const saved = savedLang();
+  const device = deviceLang();
+  const ui = shownLang();
+  const same = (a, b) => !!a && !!b && minTag(a) === minTag(b);
+  const sub = (tag) => { const n = langName(tag, ui); return n.toLocaleLowerCase() === ownName(tag).toLocaleLowerCase() ? "" : n; };
+  const opts = [{ value: "", label: t("langAuto"), sub: ownName(device), tag: device, on: !saved }];
+  if (!LANG_PICKS.some(([c]) => same(c, device))) opts.push({ value: device, label: ownName(device), sub: t("langDevice"), tag: device, on: same(saved, device) });
+  if (saved && !same(saved, device) && !LANG_PICKS.some(([c]) => same(c, saved))) opts.push({ value: saved, label: ownName(saved), sub: sub(saved), tag: saved, on: true });
+  for (const [c, label] of LANG_PICKS) opts.push({ value: c, label, sub: sub(c), tag: c, on: same(saved, c) });
+  return `<div class="lang-head">${esc(t("language"))}</div>
+    <div class="lang-list">${opts.map((o, i) => `${i === 1 ? `<div class="lang-sep" role="separator"></div>` : ""}<button type="button" class="lang-opt" data-pick="${esc(o.value)}" aria-current="${o.on}">
+      <span class="lang-check">${o.on ? ICON.check : ""}</span><span class="lang-name" lang="${esc(o.value ? o.tag : ui)}">${esc(o.label)}</span><span class="lang-sub">${esc(o.sub)}</span></button>`).join("")}</div>
+    <form class="lang-other" id="lang-other" novalidate>
+      <input id="lang-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="35" placeholder="${esc(t("langOtherHint"))}" aria-label="${esc(t("langOther"))}" aria-describedby="lang-err">
+      <button class="btn" type="submit">${esc(t("langUse"))}</button>
+    </form>
+    <p class="lang-err" id="lang-err" role="alert" hidden></p>`;
+}
+function langMenuEl() {
+  let menu = document.getElementById("lang-menu");
+  if (menu) return menu;
+  menu = document.createElement("div");
+  menu.id = "lang-menu";
+  menu.className = "lang-menu";
+  menu.setAttribute("role", "dialog");
+  menu.hidden = true;
+  document.body.appendChild(menu);
+  menu.addEventListener("click", (e) => {
+    const opt = e.target.closest("[data-pick]");
+    if (opt) { closeLangMenu(); chooseLang(opt.dataset.pick || null); document.getElementById("lang-btn")?.focus(); }
+  });
+  menu.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("lang-code");
+    const tag = canonTag(input?.value);
+    if (!tag || !knownLang(tag)) {
+      const err = document.getElementById("lang-err");
+      if (err) { err.textContent = t("langBad"); err.hidden = false; }
+      input?.setAttribute("aria-invalid", "true");
+      input?.focus();
+      return;
+    }
+    closeLangMenu();
+    chooseLang(tag);
+    document.getElementById("lang-btn")?.focus();
+  });
+  menu.addEventListener("focusout", (e) => {
+    const to = e.relatedTarget;
+    if (to && !menu.contains(to) && to.id !== "lang-btn") closeLangMenu(false);
+  });
+  menu.addEventListener("input", (e) => {
+    if (e.target.id !== "lang-code") return;
+    e.target.removeAttribute("aria-invalid");
+    const err = document.getElementById("lang-err");
+    if (err) err.hidden = true;
+  });
+  menu.addEventListener("keydown", (e) => {
+    const items = [...menu.querySelectorAll(".lang-opt, #lang-code, .lang-other .btn")];
+    const opts = items.filter((el) => el.classList.contains("lang-opt"));
+    const i = opts.indexOf(document.activeElement);
+    const inField = document.activeElement?.id === "lang-code";
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeLangMenu(); return; }
+    if (e.key === "Tab") {
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      return;
+    }
+    let next = null;
+    if (e.key === "ArrowDown") next = i >= 0 ? opts[i + 1] || document.getElementById("lang-code") : inField ? null : opts[0];
+    else if (e.key === "ArrowUp") next = i > 0 ? opts[i - 1] : inField ? opts[opts.length - 1] : i === 0 ? null : opts[opts.length - 1];
+    else if ((e.key === "Home" || e.key === "End") && !inField) next = e.key === "Home" ? opts[0] : opts[opts.length - 1];
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    next?.focus();
+  });
+  return menu;
+}
+function openLangMenu() {
+  const menu = langMenuEl();
+  menu.innerHTML = langMenuHtml();
+  menu.setAttribute("aria-label", t("language"));
+  menu.lang = shownLang();
+  menu.dir = document.documentElement.dir;
+  menu.hidden = false;
+  LM.open = true;
+  syncLangBtn();
+  placeLangMenu();
+  (menu.querySelector('.lang-opt[aria-current="true"]') || menu.querySelector(".lang-opt"))?.focus({ preventScroll: true });
+}
+function closeLangMenu(returnFocus = true) {
+  if (!LM.open) return;
+  LM.open = false;
+  const menu = document.getElementById("lang-menu");
+  const hadFocus = menu?.contains(document.activeElement);
+  if (menu) { menu.hidden = true; menu.innerHTML = ""; }
+  syncLangBtn();
+  if (returnFocus && hadFocus) document.getElementById("lang-btn")?.focus();
+}
+function placeLangMenu() {
+  const menu = document.getElementById("lang-menu");
+  const btn = document.getElementById("lang-btn");
+  if (!menu || !btn) { closeLangMenu(false); return; }
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const rtl = document.documentElement.dir === "rtl";
+  const left = Math.max(16, Math.min(rtl ? r.left : r.right - w, vw - w - 16));
+  let top = r.bottom + 6;
+  if (top + h > vh - 12 && r.top - 6 - h >= 12) top = r.top - 6 - h;
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(Math.max(12, top))}px`;
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!LM.open) return;
+  if (document.getElementById("lang-menu")?.contains(e.target) || document.getElementById("lang-btn")?.contains(e.target)) return;
+  closeLangMenu(false);
+}, true);
+window.addEventListener("resize", () => { if (LM.open) placeLangMenu(); });
+document.addEventListener("scroll", (e) => { if (LM.open && !document.getElementById("lang-menu")?.contains(e.target)) placeLangMenu(); }, true);
 
 function gateView() {
   const g = S.gate;
@@ -1385,7 +1929,7 @@ function listItems() {
       <span class="proj-name">${esc(p.name)}</span>
       <span class="proj-when">${esc(ago(p.lastAt))}</span>
       <span class="proj-path"><bdi>${esc(tilde(p.path || p.key))}</bdi></span>
-      ${p.dirty > 0 ? `<span class="proj-flag" title="${esc(t("dirty", p.dirty))}"><span class="dot"></span>${p.dirty}</span>` : `<span></span>`}
+      ${p.dirty > 0 ? `<span class="proj-flag" title="${esc(t("dirty", { n: p.dirty }))}"><span class="dot"></span>${p.dirty}</span>` : `<span></span>`}
     </button>`).join("")).join("");
 }
 
@@ -1418,9 +1962,9 @@ function mainView() {
       <h1>${esc(project.name)}</h1>
       <div class="chips">
         ${branch ? `<span class="chip mono"><span class="txt">${esc(branch)}</span></span>` : ""}
-        <span class="chip">${esc(t("sessions", project.virtual ? d?.sessions.length ?? project.sessions : project.sessions))}</span>
+        <span class="chip">${esc(t("sessions", { n: project.virtual ? d?.sessions.length ?? project.sessions : project.sessions }))}</span>
         ${project.virtual ? `<span class="chip">↪ ${esc(t("virtualChip"))}</span>` : ""}
-        ${git?.state === "ok" && git.changed.length ? `<span class="chip warn"><span class="dot"></span>${esc(t("changes", git.changed.length))}</span>` : ""}
+        ${git?.state === "ok" && git.changed.length ? `<span class="chip warn"><span class="dot"></span>${esc(t("changes", { n: git.changed.length }))}</span>` : ""}
       </div>
     </div>
     <div class="tools">
@@ -1457,7 +2001,7 @@ function mainView() {
         <div class="chips">
           ${last.branch ? `<span class="chip mono"><span class="txt">${esc(last.branch)}</span></span>` : ""}
           ${last.worktree ? `<span class="chip mono"><span class="txt">worktree ${esc(last.worktree)}</span></span>` : ""}
-          ${last.from ? `<span class="chip"><span class="txt">↪ ${esc(t("fromFolder", last.from))}</span></span>` : ""}
+          ${last.from ? `<span class="chip"><span class="txt">↪ ${esc(t("fromFolder", { folder: last.from }))}</span></span>` : ""}
         </div>
         <div class="actions">
           <button class="ghost" data-exclude="${esc(last.id)}">${esc(t("notHere"))}</button>
@@ -1474,7 +2018,7 @@ function mainView() {
   const saved = ps.brief;
   let briefBody;
   if (S.briefBusy) briefBody = S.briefStream ? `<div class="brief">${md(S.briefStream)}</div>` : skeleton();
-  else if (saved) briefBody = `<div class="brief">${md(saved.text)}</div><div class="brief-foot"><span class="faint small">${esc(t("briefMade", ago(saved.at)))}</span>${S.sample ? `<button class="ghost" id="brief">${esc(t("briefAgain"))}</button>` : ""}</div>`;
+  else if (saved) briefBody = `<div class="brief">${md(saved.text)}</div><div class="brief-foot"><span class="faint small">${esc(t("briefMade", { when: ago(saved.at) }))}</span>${S.sample ? `<button class="ghost" id="brief">${esc(t("briefAgain"))}</button>` : ""}</div>`;
   else briefBody = `<p class="muted small" style="margin-bottom:12px">${esc(t("briefWhat"))}</p>${S.sample ? `<button class="btn" id="brief">${ICON.spark}${esc(t("briefAsk"))}</button>` : `<p class="faint small">${esc(t("briefOff"))}</p>`}`;
   if (S.briefError) briefBody = `<p class="small" style="color:var(--warn);margin-bottom:10px">${esc(S.briefError)}</p>` + briefBody;
   blocks.push(`<section><h3 class="label">${esc(t("briefLabel"))}</h3><div class="panel" id="brief-body">${briefBody}</div></section>`);
@@ -1496,7 +2040,7 @@ function mainView() {
       <div class="sess-item">
         <div class="sess-title">${esc(c.title)}</div><div class="sess-when">${esc(ago(c.lastAt))}</div>
         ${c.recap || c.lastPrompt ? `<div class="sess-sum">${esc(c.recap || `“${c.lastPrompt}”`)}</div>` : ""}
-        ${c.branch || c.worktree || c.from ? `<div class="sess-meta">${c.branch ? `<span class="chip mono"><span class="txt">${esc(c.branch)}</span></span>` : ""}${c.worktree ? `<span class="chip mono"><span class="txt">worktree ${esc(c.worktree)}</span></span>` : ""}${c.from ? `<span class="chip"><span class="txt">↪ ${esc(t("fromFolder", c.from))}</span></span>` : ""}</div>` : ""}
+        ${c.branch || c.worktree || c.from ? `<div class="sess-meta">${c.branch ? `<span class="chip mono"><span class="txt">${esc(c.branch)}</span></span>` : ""}${c.worktree ? `<span class="chip mono"><span class="txt">worktree ${esc(c.worktree)}</span></span>` : ""}${c.from ? `<span class="chip"><span class="txt">↪ ${esc(t("fromFolder", { folder: c.from }))}</span></span>` : ""}</div>` : ""}
       </div>`).join("")}</div></section>`);
   }
 
@@ -1506,14 +2050,14 @@ function mainView() {
         <div class="sess-title">${esc(c.title)}</div><div class="sess-when">${esc(ago(c.lastAt))}</div>
         <div class="sess-meta">${c.away === "manual"
           ? `<span class="chip"><span class="txt">${esc(t("awayManual"))}</span></span><button class="ghost" data-restore="${esc(c.id)}">${esc(t("restore"))}</button>`
-          : (() => { const to = targetFor(c.away); const label = `→ ${esc(t("awayTo", to ? to.name : baseName(c.away)))}`; return to
+          : (() => { const to = targetFor(c.away); const label = `→ ${esc(t("awayTo", { folder: to ? to.name : baseName(c.away) }))}`; return to
             ? `<button class="chip mono link" data-goto="${esc(to.key)}" title="${esc(tilde(c.away))}"><span class="txt">${label}</span></button>`
             : `<span class="chip mono" title="${esc(tilde(c.away))}"><span class="txt">${label}</span></span>`; })()}</div>
       </div>`).join("")}</div></section>`);
   }
 
   return head + `<div class="stack">${blocks.join("")}</div>
-    <footer class="foot"><span class="num">${esc(t("scanned", d.scanned))}</span><span>${esc(t("updated", clock(d.loadedAt)))}</span><span>${esc(t("local"))}</span></footer>`;
+    <footer class="foot"><span class="num">${esc(t("scanned", { n: d.scanned }))}</span><span>${esc(t("updated", { time: clock(d.loadedAt) }))}</span><span>${esc(t("local"))}</span></footer>`;
 }
 
 function gitView(d, last) {
@@ -1526,15 +2070,15 @@ function gitView(d, last) {
   const commitAt = g.commits[0]?.at;
   const sessionAt = last?.lastAt;
   if (commitAt && sessionAt && g.changed.length && sessionAt - commitAt >= 2 * DAY) {
-    parts.push(`<div class="gap">${ICON.warn}<b>${esc(t("gapTitle"))}</b><span>${esc(t("gapText", ago(commitAt), ago(sessionAt)))}</span></div>`);
+    parts.push(`<div class="gap">${ICON.warn}<b>${esc(t("gapTitle"))}</b><span>${esc(t("gapText", { commit: ago(commitAt), session: ago(sessionAt) }))}</span></div>`);
   }
   parts.push(g.changed.length
-    ? `<div class="git-status dirty"><span class="dot"></span>${esc(t("dirty", g.changed.length))}</div>`
+    ? `<div class="git-status dirty"><span class="dot"></span>${esc(t("dirty", { n: g.changed.length }))}</div>`
     : `<div class="git-status clean">● ${esc(t("clean"))}</div>`);
   if (g.changed.length) {
     const shown = S.showAllFiles ? g.changed.slice(0, 200) : g.changed.slice(0, 6);
     parts.push(`<ul class="files">${shown.map((f) => `<li title="${esc(f)}"><bdi>${esc(f)}</bdi></li>`).join("")}</ul>`);
-    if (!S.showAllFiles && g.changed.length > 6) parts.push(`<button class="ghost" id="all-files">${esc(t("more", g.changed.length - 6))} · ${esc(t("showAll"))}</button>`);
+    if (!S.showAllFiles && g.changed.length > 6) parts.push(`<button class="ghost" id="all-files">${esc(t("more", { n: g.changed.length - 6 }))} · ${esc(t("showAll"))}</button>`);
   }
   if (g.commits.length) {
     parts.push(`<div class="sub"><div class="sub-label">${esc(t("commits"))}</div><div class="rows">${g.commits.slice(0, 5).map((c) => `
@@ -1542,9 +2086,9 @@ function gitView(d, last) {
   }
   if (g.worktrees.length > 1) {
     const sorted = [...g.worktrees].sort((a, b) => Number(b.isMain) - Number(a.isMain) || b.changes - a.changes);
-    parts.push(`<div class="sub"><div class="sub-label">${esc(t("worktrees", g.worktrees.length))}</div><div class="rows">${sorted.slice(0, 10).map((w) => `
+    parts.push(`<div class="sub"><div class="sub-label">${esc(t("worktrees", { n: g.worktrees.length }))}</div><div class="rows">${sorted.slice(0, 10).map((w) => `
       <div class="row"><span class="t ${w.isMain ? "here" : ""}">${esc(w.isMain ? t("mainFolder") : w.name)}${w.branch ? ` <span class="hash">${esc(w.branch)}</span>` : ""}</span>
-      <span class="r">${esc([w.changes ? t("changes", w.changes) : t("cleanShort"), w.lastAt ? ago(w.lastAt) : null].filter(Boolean).join(" · "))}</span></div>`).join("")}</div></div>`);
+      <span class="r">${esc([w.changes ? t("changes", { n: w.changes }) : t("cleanShort"), w.lastAt ? ago(w.lastAt) : null].filter(Boolean).join(" · "))}</span></div>`).join("")}</div></div>`);
   }
   return parts.join("");
 }
@@ -1554,7 +2098,7 @@ function daysView(d) {
   const sess = new Set(d.sessionDays);
   const comm = new Set(d.git?.state === "ok" ? d.git.commitDays : []);
   const keys = Array.from({ length: 14 }, (_, i) => dayKey(now - (13 - i) * DAY));
-  const fmt = new Intl.DateTimeFormat(S.lang === "tr" ? "tr-TR" : "en-US", { weekday: "narrow" });
+  const fmt = intl(Intl.DateTimeFormat, S.lang, { weekday: "narrow" });
   const label = (i) => fmt.format(now - (13 - i) * DAY);
   return `<div class="panel"><div class="days" role="img" aria-label="${esc(t("legendClaude"))} / ${esc(t("legendCommit"))}">
     <span class="rl">${esc(t("claudeRow"))}</span>${keys.map((k) => `<span class="c ${sess.has(k) ? "s" : ""}"><i></i></span>`).join("")}
@@ -1566,7 +2110,15 @@ function daysView(d) {
 
 // ------------------------------------------------------------------ events
 function bindCommon() {
-  root.querySelectorAll("[data-lang]").forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
+  const lang = document.getElementById("lang-btn");
+  if (!lang) return;
+  lang.onclick = () => (LM.open ? closeLangMenu() : openLangMenu());
+  lang.onkeydown = (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!LM.open) openLangMenu();
+  };
 }
 function bindGate() {
   bindCommon();
@@ -1648,6 +2200,7 @@ function refresh() {
 
 document.addEventListener("keydown", (e) => {
   if (S.gate) return;
+  if (LM.open && document.getElementById("lang-menu")?.contains(e.target)) return;
   const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
   if (e.metaKey && e.key.toLowerCase() === "r") { e.preventDefault(); refresh(); return; }
   if (e.metaKey && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("q")?.focus(); document.getElementById("q")?.select(); return; }
@@ -1692,12 +2245,13 @@ async function begin() {
   render();
   try { S.home = await S.desktop.os.homedir(); } catch {}
   await loadStore();
-  claude.use("sample").then((s) => { S.sample = s; if (!S.gate) render(); }).catch(() => {});
+  getSampler().then(() => { if (!S.gate) render(); });
+  ensureStrings();
   readProjects();
 }
 
 async function boot() {
-  document.title = t("app");
+  syncDocLang();
   S.gate = { kind: "boot" };
   render();
   const desktop = window.claude?.use ? await window.claude.use("desktop").catch(() => null) : null;
