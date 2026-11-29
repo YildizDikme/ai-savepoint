@@ -427,6 +427,39 @@ function languageOptions(current: Lang): Lang[] {
   })
 }
 
+/**
+ * Opens the Nerede Kaldım desktop app (an installed Claude artifact app) at this
+ * project: the project's folder goes into ~/.nerede-kaldim/ac.json, which the app
+ * reads when it opens or comes to the front. Apps are found in Claude Apps by name
+ * and opened by their path, so an old copy in the Trash is never the one opened.
+ */
+const APP_NAMES = ['Nerede Kaldım', 'Where I Left Off', 'Kaldığım Yer']
+const OPEN_APP = `for d in "$HOME/Applications/Claude Apps" "/Applications/Claude Apps"; do
+  for a in "$d"/*.app; do
+    [ -d "$a" ] || continue
+    n=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$a/Contents/Info.plist" 2>/dev/null)
+    for want in ${APP_NAMES.map(n => `'${n}'`).join(' ')}; do
+      if [ "$n" = "$want" ]; then open "$a" && exit 0; fi
+    done
+  done
+done
+exit 1`
+
+async function openAppCommand($: Engine) {
+  const w = await words($)
+  const h = await getHome($)
+  const current = await read($, snapshot)
+  const key = current?.key || (await $.session.cwd())
+  if (h && key) {
+    await $.fs.write(`${h}/.nerede-kaldim/ac.json`, JSON.stringify({ key, at: await $.clock.now() })).catch(() => {})
+  }
+  const r = await $.process.run(['/bin/sh', '-c', OPEN_APP], { timeoutMs: 15_000 }).catch(() => null)
+  if (r && r.exitCode === 0) return { text: w.t('appOpened', { name: baseName(key || '') }), isTextDisplayOnly: true as const }
+  await openPane($, true)
+  kick($)
+  return { text: w.t('appMissing'), isTextDisplayOnly: true as const }
+}
+
 async function openCommand($: Engine) {
   await openPane($, true)
   kick($)
@@ -447,7 +480,7 @@ async function noteCommand($: Engine, e: { args: string }) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'nerede-kaldim', description: wordsFor('tr').t('cmdPanel') })
+    await $.command.register({ name: 'nerede-kaldim', description: wordsFor('tr').t('cmdApp') })
     await $.command.register({ name: 'biraktim', description: wordsFor('tr').t('cmdNote'), argumentHint: wordsFor('tr').t('cmdNoteHint') })
     await $.command.register({ name: 'where-was-i', description: wordsFor('en').t('cmdPanel') })
     await $.command.register({ name: 'leave-note', description: wordsFor('en').t('cmdNote'), argumentHint: wordsFor('en').t('cmdNoteHint') })
@@ -485,7 +518,7 @@ export const register: Register = on => {
     return next({ ...e, context: [...(e.context ?? []), text] })
   })
 
-  on('command.run', { command: 'nerede-kaldim' }, openCommand)
+  on('command.run', { command: 'nerede-kaldim' }, openAppCommand)
   on('command.run', { command: 'where-was-i' }, openCommand)
   on('command.run', { command: 'biraktim' }, noteCommand)
   on('command.run', { command: 'leave-note' }, noteCommand)

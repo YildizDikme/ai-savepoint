@@ -39,16 +39,16 @@ Tell them, briefly: how many projects it found and the top few by name (the last
 - A **Where I Left Off** panel opens on the right: the last session, unfinished steps, git, notes.
 - They do not need a command: their first message in a new chat already carries where they left off. Asking "where did we leave off?" gets an answer straight away, without Claude opening files.
 - After each of Claude's replies, the chat is saved to the project's memory, so it survives Claude Code deleting old transcripts.
-- `/where-was-i` opens the panel, `/leave-note <text>` leaves a note for next time. In Turkish: `/nerede-kaldim` and `/biraktim`.
+- `/where-was-i` opens the panel, `/leave-note <text>` leaves a note for next time (`/biraktim` in Turkish). `/nerede-kaldim` opens the Nerede Kaldım desktop app at the current project, or the panel when the app isn't installed.
 - The panel has an on/off switch for the automatic memory. It works in any language: it opens in the computer's language, follows the language they write in, and the 🌐 button picks one for good. For a language other than English or Turkish, Claude translates the panel once on first use (a small, one-time request) and keeps it in `~/.nerede-kaldim/i18n/`.
 
 ## 4. Offer the desktop app (optional)
 
-Ask whether they also want the **Where I Left Off** Mac/Windows app: the same view across all projects, in their Dock. If yes and you have the `Artifact` tool, follow `skills/install-app/SKILL.md` from this repository now (in a later chat they can also run `/where-i-left-off:install-app`). Without the Artifact tool, point them to `app/PROMPT.md`: paste it in Claude → Artifacts → **+** → **Chat**.
+Ask whether they also want **Nerede Kaldım**, the desktop app: where they left off in every project, unfinished steps across projects, tags and links with a map, recipes from repeated work and a weekly story, in their Dock. If yes and you have the `Artifact` tool, follow `skills/install-app/SKILL.md` from this repository now (in a later chat they can also run `/where-i-left-off:install-app`). Without the Artifact tool, tell them to run `/where-i-left-off:install-app` in the Code tab of the Claude desktop app.
 
 ## Privacy, in one line for them
 
-Everything is read on their computer. Nothing is sent anywhere, except that the note about where they left off goes to Claude inside their own chat, and the "Ask Claude" briefing sends a short summary to Claude when they press it.
+Everything is read on their computer. Nothing is sent anywhere, except that the note about where they left off goes to Claude inside their own chat, and the app's briefing, recipes and weekly story send a short summary to Claude only when they press those buttons.
 
 ## Uninstall
 
@@ -56,4 +56,4 @@ Everything is read on their computer. Nothing is sent anywhere, except that the 
 claude plugin uninstall where-i-left-off
 ```
 
-The saved memory and notes are in `~/.nerede-kaldim/`; deleting that folder removes them.
+The saved memory, notes, tags, links and recipes are in `~/.nerede-kaldim/`; deleting that folder removes them. The desktop app is removed like any other app, from `~/Applications/Claude Apps`.

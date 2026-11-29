@@ -404,3 +404,50 @@ test('picking a language without hand-written words has Claude translate the pan
   expect(saved?.value?.table?.openSteps).toBe('PASOS SIN TERMINAR')
   await ui.unmount()
 })
+
+/** The engine beneath the plugin for /nerede-kaldim, with or without the desktop app installed. */
+function appWorld(on: Parameters<Parameters<typeof test>[1]>[1], installed: boolean) {
+  const seen = { writes: [] as { path: string; text: string }[], script: '', paneOpened: false }
+  on('command.register', () => ({ value: { command: 'x' } }))
+  on('ui.open', () => {
+    seen.paneOpened = true
+    return { value: { isPlaced: true } }
+  })
+  on('clock.now', () => ({ value: NOW }))
+  on('session.cwd', () => ({ value: '/Users/me/my-app' }))
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', () => ({ value: undefined }))
+  on('state.get', (_, e) => (e.key === 'snapshot' ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } } : { value: { value: undefined, version: 0 } }))
+  on('state.set', () => ({ value: { isSet: true as const, version: 2 } }))
+  on('fs.read', () => {
+    throw new Error('missing')
+  })
+  on('fs.write', (_, e) => {
+    seen.writes.push({ path: e.path, text: e.text })
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    const isOpen = e.argv[0] === '/bin/sh' && /Claude Apps/.test(String(e.argv[2]))
+    if (isOpen) seen.script = String(e.argv[2])
+    return { value: { exitCode: isOpen && !installed ? 1 : 0, stdout: '/Users/me', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  return seen
+}
+
+test('/nerede-kaldim opens the desktop app at this project', async ($, on) => {
+  const seen = appWorld(on, true)
+  const out = await $.command.run({ command: 'nerede-kaldim', args: '' })
+  const req = seen.writes.find(w => w.path === '/Users/me/.nerede-kaldim/ac.json')
+  expect(req && JSON.parse(req.text)).toEqual({ key: '/Users/me/my-app', at: NOW })
+  expect(seen.script).toContain('Nerede Kaldım')
+  expect(seen.script).toContain('open "$a"')
+  expect(out.text).toContain('my-app')
+  expect(seen.paneOpened).toBe(false)
+})
+
+test('/nerede-kaldim opens the panel when the desktop app is not installed', async ($, on) => {
+  const seen = appWorld(on, false)
+  await $.command.run({ command: 'nerede-kaldim', args: '' })
+  expect(seen.writes.some(w => w.path === '/Users/me/.nerede-kaldim/ac.json')).toBe(true)
+  expect(seen.paneOpened).toBe(true)
+})

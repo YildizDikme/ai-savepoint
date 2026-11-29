@@ -1,11 +1,24 @@
 {
   "name": "where-i-left-off",
-  "version": "1.1.1",
-  "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project, read from your own earlier sessions and git on your computer. Adds a side panel, notes for your future self and a one-click briefing. Works in any language.",
-  "author": { "name": "Yıldız Dikme", "url": "https://github.com/YildizDikme" },
+  "version": "1.2.0",
+  "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project, read from your own earlier sessions and git on your computer. Adds a side panel, notes for your future self, a one-click briefing and /nerede-kaldim, which opens the Nerede Kaldım desktop app: unfinished steps across projects, tags and links, recipes and a weekly story. Works in any language.",
+  "author": {
+    "name": "Yıldız Dikme",
+    "url": "https://github.com/YildizDikme"
+  },
   "homepage": "https://github.com/YildizDikme/claude-memory",
   "repository": "https://github.com/YildizDikme/claude-memory",
   "license": "MIT",
-  "keywords": ["memory", "context", "resume", "sessions", "git", "panel"],
+  "keywords": [
+    "memory",
+    "context",
+    "resume",
+    "sessions",
+    "git",
+    "panel",
+    "tags",
+    "links",
+    "desktop-app"
+  ],
   "types": "./types/index.d.ts"
 }
