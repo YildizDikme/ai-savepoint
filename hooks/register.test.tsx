@@ -1,8 +1,8 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import type { Snapshot } from '../types'
 
-import { writtenLang } from './i18n'
+import { ago, checkTranslation, translationRequest, wordsFor, writtenLang } from './i18n'
 import { judgeWork, parseTail, workFolders } from './scan'
 import type { Touched } from './scan'
 import { mergeSessions } from './store'
@@ -232,7 +232,7 @@ test('in English the pane speaks English, lists the workstreams and shows the sa
   expect(await ui.find({ type: 'Text', text: 'UNFINISHED STEPS' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'WORKSTREAMS' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'worktree ses-senkron' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /Memory saved 5 min ago · 2 sessions/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Memory saved 5 minutes ago · 2 sessions/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /11 days of work are not in git yet/ })).toBeDefined()
   await ui.press({ key: 'resume' })
   expect(filled).toContain("Let's pick up where we left off.")
@@ -302,4 +302,105 @@ test('the panel can tell Turkish from English in what the person writes', async 
   expect(writtenLang('Fix the login bug and run the tests')).toBe('en')
   expect(writtenLang('ok')).toBe(null)
   expect(writtenLang('npm run build')).toBe(null)
+})
+
+test('any language: a translation fills in, keeps plurals, and falls back to English key by key', async () => {
+  const es = checkTranslation({
+    openSteps: 'PASOS SIN TERMINAR',
+    sessionsN: { one: '{n} sesión', other: '{n} sesiones' },
+    dirty: '● {count} archivos', // wrong placeholder: falls back to English
+    resume: 42, // not text: falls back to English
+  })
+  const w = wordsFor('es', es)
+  expect(w.t('openSteps')).toBe('PASOS SIN TERMINAR')
+  expect(w.t('sessionsN', { n: 1 })).toBe('1 sesión')
+  expect(w.t('sessionsN', { n: 3 })).toBe('3 sesiones')
+  expect(w.t('dirty', { n: 2 })).toBe('● 2 uncommitted files')
+  expect(w.t('resume')).toBe('Continue')
+  // Turkish and English need no translation.
+  expect(wordsFor('tr-TR').t('resume')).toBe('Devam et')
+  expect(wordsFor('en-GB').t('sessionsN', { n: 1 })).toBe('1 session')
+  // The request names the language and the plural forms it needs.
+  const ru = translationRequest('ru')
+  expect(ru.prompt).toContain('Russian (ru)')
+  expect(ru.prompt).toContain('one, few, many, other')
+})
+
+test('times are written by the system in each language', async () => {
+  expect(ago(NOW - 3 * DAY, NOW, 'es')).toBe('hace 3 días')
+  expect(ago(NOW - 3 * DAY, NOW, 'tr')).toBe('3 gün önce')
+  expect(ago(NOW - DAY, NOW, 'fr')).toBe('hier')
+  expect(ago(NOW - 30_000, NOW, 'de')).toBe('jetzt')
+})
+
+test('the written language is told apart for many languages', async () => {
+  expect(writtenLang('¿Dónde nos quedamos con el proyecto?')).toBe('es')
+  expect(writtenLang('Où en est-on avec le projet, et pourquoi le test échoue ?')).toBe('fr')
+  expect(writtenLang('Wo waren wir stehen geblieben und warum ist das nicht fertig?')).toBe('de')
+  expect(writtenLang('前回どこまで進めましたか？')).toBe('ja')
+  expect(writtenLang('Где мы остановились в прошлый раз?')).toBe('ru')
+})
+
+test('in Spanish the pane shows Claude’s translation and English for what it lacks', async ($, on) => {
+  on('clock.now', () => ({ value: NOW }))
+  on('session.cwd', () => ({ value: '/Users/me/my-app' }))
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } }
+      : e.key === 'lang'
+        ? { value: { value: 'es', version: 1 } }
+        : e.key === 'translated'
+          ? { value: { value: { shape: 'i18n-1', value: { lang: 'es', table: { openSteps: 'PASOS SIN TERMINAR', resume: 'Continuar' } } }, version: 1 } }
+          : { value: { value: undefined, version: 0 } },
+  )
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: 'PASOS SIN TERMINAR' })).toBeDefined()
+  expect((await ui.find({ type: 'Button', key: 'resume' }))?.props?.label).toBe('Continuar')
+  expect(await ui.find({ type: 'Text', text: 'WORKSTREAMS' })).toBeDefined()
+  expect((await ui.find({ type: 'Button', key: 'lang' }))?.props?.label).toBe('🌐 Español')
+  await ui.unmount()
+})
+
+test('picking a language without hand-written words has Claude translate the panel once and saves it', async ($, on) => {
+  const writes: string[] = []
+  const sets: { key: string; value: unknown }[] = []
+  let asked = ''
+  const clock = mock.clock(on, { now: NOW })
+  on('session.cwd', () => ({ value: '/Users/me/my-app' }))
+  on('session.model', () => ({ value: 'claude-test' }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '/Users/me', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', () => ({ value: undefined }))
+  on('fs.read', () => {
+    throw new Error('missing')
+  })
+  on('fs.write', (_, e) => {
+    writes.push(e.path)
+    return { value: undefined }
+  })
+  on('model.complete', (_, e) => {
+    asked = e.prompt
+    return { value: { isAnswered: true as const, text: '```json\n{"openSteps":"PASOS SIN TERMINAR","resume":"Continuar"}\n```', usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }
+  })
+  on('state.set', (_, e) => {
+    sets.push({ key: e.key, value: e.value })
+    return { value: { isSet: true as const, version: 2 } }
+  })
+  on('state.get', (_, e) =>
+    e.key === 'snapshot'
+      ? { value: { value: { shape: 'snapshot-4', value: SNAP }, version: 1 } }
+      : e.key === 'picking'
+        ? { value: { value: true, version: 1 } }
+        : { value: { value: undefined, version: 0 } },
+  )
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'lang-es' })
+  await clock.settle()
+  expect(asked).toContain('Spanish (es)')
+  expect(writes).toContain('/Users/me/.nerede-kaldim/i18n/panel-es.json')
+  const saved = sets.find(s => s.key === 'translated')?.value as { value?: { lang?: string; table?: Record<string, unknown> } } | undefined
+  expect(saved?.value?.lang).toBe('es')
+  expect(saved?.value?.table?.openSteps).toBe('PASOS SIN TERMINAR')
+  await ui.unmount()
 })

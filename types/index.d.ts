@@ -82,8 +82,15 @@ declare module 'claude-code' {
       autoMemory: boolean
       /** Whether this conversation was given it. */
       injected: boolean
-      /** The panel's language. */
-      lang: 'tr' | 'en'
+      /** The panel's language, a BCP-47 tag. */
+      lang: string
+      /** The language picked on the panel, or '' for automatic. */
+      langChoice: string
+      /** Claude's translation of the panel's words, for a language without hand-written ones. */
+      translated: Shaped<{ lang: string; table: Record<string, string | { other: string; [form: string]: string }> } | null>
+      translating: boolean
+      /** Whether the language picker is open. */
+      picking: boolean
     }
   }
 }

@@ -2,7 +2,7 @@
 // prompt, the note a new chat starts with, the workstreams and the two-week strip.
 import type { SessionCard, Snapshot } from '../types'
 
-import { ago, clockTime, type Lang, shortDate, WORDS } from './i18n'
+import { ago, clockTime, type Lang, languageName, shortDate, type Words } from './i18n'
 import { dayKey } from './scan'
 
 const DAY = 86_400_000
@@ -64,11 +64,11 @@ export function briefSystem(lang: Lang): string {
   return [
     "You are a developer's project memory. You get summaries from a project's recent Claude Code sessions, its git state and the notes the developer left for themselves.",
     'Your job: answer "where did I leave off?" for when they come back to the project.',
-    `Rules: use only the information given, invent nothing. Write in ${lang === 'tr' ? 'Turkish' : 'English'}, plainly and briefly.`,
+    `Rules: use only the information given, invent nothing. Write in ${languageName(lang)}, plainly and briefly.`,
     'Format (Markdown):',
     '1. First line: one bold sentence saying what was last worked on.',
     '2. One or two sentences: what got done, what was left unfinished.',
-    `3. Under a "**${lang === 'tr' ? 'İlk adım' : 'First steps'}**" heading, at most three bullets: what to do first, with file, branch or worktree names where you know them.`,
+    '3. Under a bold heading that says "First steps" in that language, at most three bullets: what to do first, with file, branch or worktree names where you know them.',
     'If work is uncommitted or spread over several worktrees, say so in one sentence. If the developer left a note, it comes first.',
     'Stay under 130 words. No greeting, no intro, no sign-off.',
   ].join('\n')
@@ -106,28 +106,21 @@ export function briefPrompt(s: Snapshot, now: number): string {
   return out.join('\n')
 }
 
-/** The message "Continue" puts in the composer. */
-export function resumePrompt(s: Snapshot, lang: Lang): string {
+/** The message "Continue" puts in the composer, in the panel's language. */
+export function resumePrompt(s: Snapshot, w: Words): string {
   const c = pickLast(s.sessions)
   const note = s.notes[0]
-  const tr = lang === 'tr'
-  const lines = [tr ? 'Kaldığımız yerden devam edelim.' : "Let's pick up where we left off."]
+  const lines = [w.t('resumeIntro')]
   if (c) {
-    const where = [c.branch ? (tr ? `dal ${c.branch}` : `branch ${c.branch}`) : null, c.worktree ? `worktree ${c.worktree}` : null]
+    const where = [c.branch ? w.t('resumeBranch', { name: c.branch }) : null, c.worktree ? `worktree ${c.worktree}` : null]
       .filter(Boolean)
       .join(', ')
-    lines.push(tr ? `Son oturum: "${c.title}"${where ? ` (${where})` : ''}.` : `Last session: "${c.title}"${where ? ` (${where})` : ''}.`)
-    if (c.recap) lines.push(tr ? `O oturumun özeti: ${c.recap}` : `Its recap: ${c.recap}`)
-    if (c.openSteps.length > 0) {
-      lines.push(`${tr ? 'Yarım kalan adımlar' : 'Unfinished steps'}:\n${c.openSteps.map(x => `- ${x.text}`).join('\n')}`)
-    }
+    lines.push(w.t('resumeLast', { title: c.title, where: where ? ` (${where})` : '' }))
+    if (c.recap) lines.push(w.t('resumeRecap', { recap: c.recap }))
+    if (c.openSteps.length > 0) lines.push(`${w.t('resumeSteps')}\n${c.openSteps.map(x => `- ${x.text}`).join('\n')}`)
   }
-  if (note) lines.push(tr ? `Kendime bıraktığım not: ${note.text}` : `My note to myself: ${note.text}`)
-  lines.push(
-    tr
-      ? 'Önce durumu kısaca kontrol et (git status, ilgili dosyalar), sonra ilk açık adımla başla.'
-      : 'First check the current state briefly (git status, the relevant files), then start with the first open step.',
-  )
+  if (note) lines.push(w.t('resumeNote', { note: note.text }))
+  lines.push(w.t('resumeCheck'))
   return lines.join('\n')
 }
 
@@ -136,8 +129,7 @@ export function resumePrompt(s: Snapshot, lang: Lang): string {
  * and days something was committed. A run of orange with no blue under it is
  * work that never reached git.
  */
-export function activitySvg(sessionDays: string[], commitDays: string[], now: number, lang: Lang): string {
-  const w = WORDS[lang]
+export function activitySvg(sessionDays: string[], commitDays: string[], now: number, w: Words): string {
   const days = 14
   const left = 52
   const step = 17
@@ -163,8 +155,8 @@ export function activitySvg(sessionDays: string[], commitDays: string[], now: nu
     `<text x="0" y="19.5" ${label}>Claude</text>`,
     `<text x="0" y="41.5" ${label}>Commit</text>`,
     ...dots,
-    `<text x="${left - 4}" y="60" ${label}>${w.daysAgo14}</text>`,
-    `<text x="${left + step * (days - 1) + 5}" y="60" text-anchor="end" ${label}>${w.today}</text>`,
+    `<text x="${left - 4}" y="60" ${label}>${w.t('daysAgo14')}</text>`,
+    `<text x="${left + step * (days - 1) + 5}" y="60" text-anchor="end" ${label}>${w.t('today')}</text>`,
     '</svg>',
   ].join('')
 }

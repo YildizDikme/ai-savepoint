@@ -1,6 +1,6 @@
 # claude-memory
 
-**Memory for Claude Code.** Every new chat starts knowing where you left off in that project: no notes to keep, no vault to set up. It reads what is already on your computer: your earlier Claude Code sessions and git.
+**Memory for Claude Code.** Every new chat starts knowing where you left off in that project: no notes to keep, no vault to set up. It reads what is already on your computer: your earlier Claude Code sessions and git. In any language.
 
 **[English](#english) · [Türkçe](#türkçe)**
 
@@ -37,7 +37,7 @@ Or in the Claude desktop app: **+** next to the message box → **Plugins** → 
 - **It does not guess.** A chat belongs to a project only when it actually worked there: it edited files in it, or ran commands in that folder. Opening a chat in one folder and working on another project does not fool it. Inside a project, lines of work are grouped by the worktree or git branch the sessions recorded.
 - **A panel beside the chat.** "Where I Left Off" shows the last session, unfinished steps, a **Continue** button, uncommitted work ("last commit 6 days ago, last work with Claude yesterday"), workstreams, the last two weeks and earlier sessions. **Ask Claude** writes a short briefing on demand.
 - **Notes for your future self.** `/leave-note check the mobile layout first thing tomorrow`: it is the first thing you see when you come back.
-- **English and Turkish.** The panel follows the language you write to Claude in (before your first message, your computer's language), and the TR/EN switch fixes it for good. Claude answers in the language you ask in.
+- **Any language.** The panel opens in your computer's language and follows the language you write to Claude in; the 🌐 button picks one for good. English and Turkish are written by hand; for any other language Claude translates the panel once, the first time, and it is kept on your computer. Dates and times are written the way your language writes them, and Claude answers in the language you ask in.
 
 | Command | What it does |
 |---|---|
@@ -93,7 +93,7 @@ Ya da Claude masaüstü uygulamasında: mesaj kutusunun yanındaki **+** → **P
 - **Tahmin yürütmez.** Bir sohbet ancak o projede gerçekten çalıştıysa o projeye sayılır: içindeki dosyaları değiştirdiyse ya da o klasörde komut çalıştırdıysa. Bir klasörde açılıp başka bir proje üzerinde çalışan sohbet onu yanıltmaz. Proje içindeki iş kolları, oturumların kaydettiği worktree'ye ya da git dalına göre ayrılır.
 - **Sohbetin yanında bir panel.** "Nerede Kaldım"; son oturumu, yarım kalan adımları, **Devam et** düğmesini, commitlenmemiş işi ("son commit 6 gün önce, Claude'la son çalışma dün"), iş kollarını, son iki haftayı ve önceki oturumları gösterir. **Claude'a sor** istediğinde kısa bir özet yazar.
 - **Kendine notlar.** `/biraktim yarın ilk iş mobil görünümü kontrol et`: döndüğünde ilk bunu görürsün.
-- **Türkçe ve İngilizce.** Panel, Claude'a hangi dilde yazıyorsan o dile geçer (ilk mesajdan önce bilgisayarının dilindedir); TR/EN düğmesiyle seçimi sabitleyebilirsin. Claude da hangi dilde sorduysan o dilde cevap verir.
+- **Her dilde.** Panel bilgisayarının dilinde açılır ve Claude'a hangi dilde yazıyorsan o dile geçer; 🌐 düğmesiyle istediğin dili sabitleyebilirsin. Türkçe ve İngilizce elle yazıldı; başka bir dilde Claude paneli ilk seferde bir kez çevirir ve çeviri bilgisayarında saklanır. Tarih ve saatler o dilin kendi biçimiyle yazılır, Claude da hangi dilde sorduysan o dilde cevap verir.
 
 | Komut | Ne yapar |
 |---|---|

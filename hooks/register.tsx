@@ -8,7 +8,23 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Brief, Note, Snapshot } from '../types'
 
-import { ago, clockTime, type Lang, systemLang, WORDS, writtenLang } from './i18n'
+import {
+  ago,
+  BUILT_IN,
+  baseOf,
+  checkTranslation,
+  cleanTag,
+  clockTime,
+  type Lang,
+  languageName,
+  OFFERED,
+  parseJson,
+  systemLang,
+  translationRequest,
+  wordsFor,
+  type Words,
+  writtenLang,
+} from './i18n'
 import { baseName, configDir, homeDir, readGit, readSessionFile, readSessions } from './scan'
 import { changeProject, mergeSessions, readMemory, readProject, saveBrief, saveSession, writeMemory } from './store'
 import {
@@ -32,13 +48,28 @@ const brief = atom({ plugin: 'where-i-left-off', key: 'brief' } as const, null, 
 const autoMemory = atom({ plugin: 'where-i-left-off', key: 'autoMemory' } as const, true)
 const injected = atom({ plugin: 'where-i-left-off', key: 'injected' } as const, false)
 const language = atom({ plugin: 'where-i-left-off', key: 'lang' } as const, 'en')
+/** The language picked on the panel, or '' to follow the person's writing and the computer. */
+const langChoice = atom({ plugin: 'where-i-left-off', key: 'langChoice' } as const, '')
+/** Claude's translation of the panel, for a language without hand-written words. */
+const translated = atom({ plugin: 'where-i-left-off', key: 'translated' } as const, null, { shape: 'i18n-1' })
+const translating = atom({ plugin: 'where-i-left-off', key: 'translating' } as const, false)
+const picking = atom({ plugin: 'where-i-left-off', key: 'picking' } as const, false)
 const AUTO_KEY = 'autoMemory'
 const LANG_KEY = 'lang'
 const LANG_GUESS_KEY = 'langGuess'
-const isLang = (v: unknown): v is Lang => v === 'tr' || v === 'en'
+const isLang = (v: unknown): v is Lang => typeof v === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(v)
 
-async function words($: Engine) {
-  return WORDS[await read($, language)]
+/** One translation per language variant worth telling apart. */
+function cacheKey(tag: Lang): string {
+  const base = baseOf(tag)
+  if (base === 'zh') return /Hant|-TW|-HK|-MO/.test(tag) ? 'zh-Hant' : 'zh-Hans'
+  if (base === 'pt') return /-BR/.test(tag) ? 'pt-BR' : 'pt'
+  return base
+}
+
+async function words($: Engine): Promise<Words> {
+  const [lang, tr] = await Promise.all([read($, language), read($, translated)])
+  return wordsFor(lang, tr && tr.lang === cacheKey(lang) ? tr.table : null)
 }
 
 // ---------------------------------------------------------------- loading
@@ -193,12 +224,71 @@ async function setAutoMemory($: Engine, isOn: boolean): Promise<void> {
   await $.store.set(AUTO_KEY, isOn)
   await update($, autoMemory, () => isOn)
   const w = await words($)
-  $.ui.toast(isOn ? w.toastOn : w.toastOff)
+  $.ui.toast(isOn ? w.t('toastOn') : w.t('toastOff'))
 }
 
-async function setLanguage($: Engine, lang: Lang): Promise<void> {
-  await $.store.set(LANG_KEY, lang)
+let deviceLang: Lang = 'en'
+let lastSeen: Lang | null = null
+const failed = new Set<string>()
+
+/** Picks the panel's language: a tag, or null for automatic (the person's writing, else the computer's). */
+async function setLanguage($: Engine, choice: Lang | null): Promise<void> {
+  await $.store.set(LANG_KEY, choice ?? '')
+  await update($, langChoice, () => choice ?? '')
+  await update($, picking, () => false)
+  const guessed = await $.store.get(LANG_GUESS_KEY).catch(() => undefined)
+  await useLanguage($, choice ?? (isLang(guessed) ? guessed : deviceLang))
+}
+
+async function useLanguage($: Engine, lang: Lang): Promise<void> {
   await update($, language, () => lang)
+  void $.clock.after(0, () => void ensureTranslation($, lang).catch(() => {}))
+}
+
+/**
+ * Makes sure the panel has words in `lang`: hand-written ones, else a saved
+ * translation, else Claude translates the English words once and they are saved
+ * in ~/.nerede-kaldim/i18n/. Until then, and if that fails, the panel is in English.
+ */
+async function ensureTranslation($: Engine, lang: Lang): Promise<void> {
+  const key = cacheKey(lang)
+  if (BUILT_IN[baseOf(lang)] || failed.has(key)) return
+  if ((await read($, translated))?.lang === key || (await read($, translating))) return
+  const h = await getHome($)
+  const path = h ? `${h}/.nerede-kaldim/i18n/panel-${key}.json` : ''
+  if (path) {
+    try {
+      const saved = parseJson(await $.fs.read(path)) as { table?: unknown } | null
+      const table = checkTranslation(saved?.table)
+      if (Object.keys(table).length > 0) {
+        await update($, translated, () => ({ lang: key, table }))
+        return
+      }
+    } catch {}
+  }
+  await update($, translating, () => true)
+  try {
+    const req = translationRequest(key)
+    const result = await $.model.complete({
+      model: await $.session.model(),
+      system: req.system,
+      prompt: req.prompt,
+      maxTokens: 8000,
+      effort: 'low',
+      timeoutMs: 180_000,
+    })
+    const table = result.isAnswered ? checkTranslation(parseJson(result.text)) : {}
+    if (Object.keys(table).length === 0) {
+      failed.add(key)
+      return
+    }
+    if (path) await $.fs.write(path, JSON.stringify({ version: 1, lang: key, table }, null, 1)).catch(() => {})
+    await update($, translated, () => ({ lang: key, table }))
+  } catch {
+    failed.add(key)
+  } finally {
+    await update($, translating, () => false)
+  }
 }
 
 /** Runs a load outside the dispatch that asked for it, so no hook waits on it. */
@@ -244,7 +334,7 @@ async function makeBrief($: Engine): Promise<void> {
   const current = await read($, snapshot)
   if (!current || current.key === '') return
   const lang = await read($, language)
-  const w = WORDS[lang]
+  const w = await words($)
   const startedAt = await $.clock.now()
   await update($, brief, () => ({ key: current.key, status: 'loading', text: '', at: startedAt }))
   let answer: Brief
@@ -260,9 +350,9 @@ async function makeBrief($: Engine): Promise<void> {
     })
     answer = result.isAnswered
       ? { key: current.key, status: 'done', text: result.text.trim(), at: await $.clock.now() }
-      : { key: current.key, status: 'error', text: w.briefFail(result.reason), at: startedAt }
+      : { key: current.key, status: 'error', text: w.t('briefFail', { why: result.reason }), at: startedAt }
   } catch (error) {
-    answer = { key: current.key, status: 'error', text: w.briefError(error instanceof Error ? error.message : String(error)), at: startedAt }
+    answer = { key: current.key, status: 'error', text: w.t('briefError', { m: error instanceof Error ? error.message : String(error) }), at: startedAt }
   }
   await update($, brief, () => answer)
   const h = await getHome($)
@@ -270,20 +360,33 @@ async function makeBrief($: Engine): Promise<void> {
 }
 
 async function openPane($: Engine, focus = false): Promise<void> {
-  await $.ui.open({ id: PANE, title: (await words($)).title, ...(focus ? { focus: true } : {}) })
+  await $.ui.open({ id: PANE, title: (await words($)).t('title'), ...(focus ? { focus: true } : {}) })
 }
 
 /**
- * Without a choice on the TR/EN button, the panel follows the language the
- * person writes in, and remembers it for the next chat. A Mac set to English
- * whose owner writes Turkish gets a Turkish panel.
+ * Without a language picked on the panel, it follows the language the person
+ * writes in (a Mac set to English whose owner writes Spanish gets a Spanish
+ * panel), and remembers it for the next chat. One pasted message in another
+ * language does not flip it: the new language has to come twice in a row.
  */
 async function followWriting($: Engine, text: string): Promise<void> {
   if (isLang(await $.store.get(LANG_KEY))) return
-  const lang = writtenLang(text)
-  if (!lang) return
-  await $.store.set(LANG_GUESS_KEY, lang)
-  await update($, language, () => lang)
+  const seen = writtenLang(text)
+  if (!seen) return
+  const current = await read($, language)
+  if (baseOf(seen) === baseOf(current)) {
+    lastSeen = null
+    return
+  }
+  const guessed = await $.store.get(LANG_GUESS_KEY).catch(() => undefined)
+  const isFirst = !isLang(guessed) && baseOf(current) === baseOf(deviceLang)
+  if (!isFirst && lastSeen !== seen) {
+    lastSeen = seen
+    return
+  }
+  lastSeen = null
+  await $.store.set(LANG_GUESS_KEY, seen)
+  await useLanguage($, seen)
 }
 
 /** The "where you left off" note for this chat's first message, or null (later messages, memory off, nothing known). */
@@ -299,47 +402,72 @@ async function firstChatNote($: Engine): Promise<string | null> {
   return text
 }
 
+/** A language's own name, capitalised: "Español", "Türkçe", "日本語". */
+function nativeName(tag: Lang): string {
+  const name = languageName(tag, tag)
+  return upper(name.slice(0, 1), tag) + name.slice(1)
+}
+
+function upper(text: string, lang: Lang): string {
+  try {
+    return text.toLocaleUpperCase(lang)
+  } catch {
+    return text.toUpperCase()
+  }
+}
+
+/** The device's language, the one in use and the offered ones, once each. */
+function languageOptions(current: Lang): Lang[] {
+  const seen = new Set<string>()
+  return [deviceLang, current, ...OFFERED].filter(tag => {
+    const k = cacheKey(tag)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
 async function openCommand($: Engine) {
   await openPane($, true)
   kick($)
-  return { text: (await words($)).paneOpened, isTextDisplayOnly: true as const }
+  return { text: (await words($)).t('paneOpened'), isTextDisplayOnly: true as const }
 }
 
 async function noteCommand($: Engine, e: { args: string }) {
   const w = await words($)
   if (!(await saveNote($, e.args))) {
     await openPane($, true)
-    return { text: w.noteHow, isTextDisplayOnly: true as const }
+    return { text: w.t('noteHow'), isTextDisplayOnly: true as const }
   }
   void openPane($)
-  return { text: w.noteSaved, isTextDisplayOnly: true as const }
+  return { text: w.t('noteSaved'), isTextDisplayOnly: true as const }
 }
 
 // ---------------------------------------------------------------- hooks
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'nerede-kaldim', description: WORDS.tr.cmdPanel })
-    await $.command.register({ name: 'biraktim', description: WORDS.tr.cmdNote, argumentHint: WORDS.tr.cmdNoteHint })
-    await $.command.register({ name: 'where-was-i', description: WORDS.en.cmdPanel })
-    await $.command.register({ name: 'leave-note', description: WORDS.en.cmdNote, argumentHint: WORDS.en.cmdNoteHint })
+    await $.command.register({ name: 'nerede-kaldim', description: wordsFor('tr').t('cmdPanel') })
+    await $.command.register({ name: 'biraktim', description: wordsFor('tr').t('cmdNote'), argumentHint: wordsFor('tr').t('cmdNoteHint') })
+    await $.command.register({ name: 'where-was-i', description: wordsFor('en').t('cmdPanel') })
+    await $.command.register({ name: 'leave-note', description: wordsFor('en').t('cmdNote'), argumentHint: wordsFor('en').t('cmdNoteHint') })
 
-    // The panel's language: the TR/EN button's choice, else the language the
-    // person wrote in last time, else the computer's.
+    // The panel's language: the one picked on the panel, else the language the
+    // person wrote in last time, else the computer's. Any language: those
+    // without hand-written words are translated by Claude once.
     const [storedAuto, storedLang, guessed] = await Promise.all([
       $.store.get(AUTO_KEY).catch(() => undefined),
       $.store.get(LANG_KEY).catch(() => undefined),
       $.store.get(LANG_GUESS_KEY).catch(() => undefined),
     ])
     await update($, autoMemory, () => storedAuto !== false)
+    await update($, langChoice, () => (isLang(storedLang) ? storedLang : ''))
     const known = isLang(storedLang) ? storedLang : isLang(guessed) ? guessed : null
-    await update($, language, () => known ?? 'en')
-    if (!known) {
-      void $.clock.after(0, async () => {
-        const lang = await systemLang($)
-        await update($, language, () => lang)
-      })
-    }
+    if (known) await useLanguage($, known)
+    void $.clock.after(0, async () => {
+      deviceLang = await systemLang($)
+      if (!known) await useLanguage($, deviceLang)
+    })
     if (e.isInteractive) void openPane($)
     kick($)
 
@@ -379,7 +507,7 @@ export const register: Register = on => {
     const { Box, Text, Button, Input, Progress, Markdown } = ui
     const Svg = 'Svg' in ui ? ui.Svg : null
 
-    const [snap, isBusy, briefing, now, isAuto, wasGiven, lang] = await Promise.all([
+    const [snap, isBusy, briefing, now, isAuto, wasGiven, lang, tr, isTranslating, isPicking, choice] = await Promise.all([
       read($, snapshot),
       read($, loading),
       read($, brief),
@@ -387,8 +515,12 @@ export const register: Register = on => {
       read($, autoMemory),
       read($, injected),
       read($, language),
+      read($, translated),
+      read($, translating),
+      read($, picking),
+      read($, langChoice),
     ])
-    const w = WORDS[lang]
+    const w = wordsFor(lang, tr && tr.lang === cacheKey(lang) ? tr.table : null)
     const when = (ms: number) => ago(ms, now, lang)
 
     // The chat moved (out of the spare folder it started in): read the new folder.
@@ -399,9 +531,9 @@ export const register: Register = on => {
     if (!snap) {
       return (
         <Box flexDirection="column" gap="md" padding="sm">
-          <Text size="heading" weight="semibold">{w.heading}</Text>
-          <Progress label={w.scanning} />
-          <Text size="footnote" dimColor>{w.localOnly}</Text>
+          <Text size="heading" weight="semibold">{w.t('heading')}</Text>
+          <Progress label={w.t('scanning')} />
+          <Text size="footnote" dimColor>{w.t('localOnly')}</Text>
         </Box>
       )
     }
@@ -415,10 +547,10 @@ export const register: Register = on => {
     if (e.props.placement === 'widget') {
       return (
         <Box flexDirection="column" gap="xs" padding="xs">
-          <Text size="caption" color="claude" weight="semibold">{w.widgetLabel}</Text>
-          <Text weight="semibold" maxLines={2}>{note ? note.text : last ? last.title : w.nothingYet}</Text>
+          <Text size="caption" color="claude" weight="semibold">{w.t('widgetLabel')}</Text>
+          <Text weight="semibold" maxLines={2}>{note ? note.text : last ? last.title : w.t('nothingYet')}</Text>
           <Text size="caption" dimColor>
-            {[last ? when(last.lastAt) : null, git && git.changes > 0 ? w.changes(git.changes) : null].filter(Boolean).join(' · ')}
+            {[last ? when(last.lastAt) : null, git && git.changes > 0 ? w.t('changes', { n: git.changes }) : null].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       )
@@ -432,25 +564,51 @@ export const register: Register = on => {
         {/* ------------------------------------------ header */}
         <Box flexDirection="column" gap="xs">
           <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
-            <Text size="heading" weight="semibold">{w.heading}</Text>
+            <Text size="heading" weight="semibold">{w.t('heading')}</Text>
             <Box flexDirection="row" gap="sm" alignItems="center">
-              <Button key="lang" plain dimColor label={w.langButton} onPress={() => setLanguage($, lang === 'tr' ? 'en' : 'tr')} />
-              <Button key="refresh" plain dimColor label={isBusy ? w.reading : w.refresh} onPress={() => kick($)} />
+              <Button key="lang" plain dimColor label={`🌐 ${nativeName(lang)}`} onPress={() => update($, picking, v => !v)} />
+              <Button key="refresh" plain dimColor label={isBusy ? w.t('reading') : w.t('refresh')} onPress={() => kick($)} />
             </Box>
           </Box>
           <Text size="footnote" dimColor mono wrap="truncate-middle">
             {[snap.name, git?.branch].filter(Boolean).join(' · ') || snap.key}
           </Text>
+          {isTranslating && <Progress label={w.t('translating')} />}
         </Box>
 
-        {snap.error !== null && <Text size="footnote" color="error">{w.readError(snap.error)}</Text>}
+        {/* ------------------------------------------ language picker */}
+        {isPicking && (
+          <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="subtle" paddingX="md" paddingY="sm">
+            <Text size="caption" dimColor weight="semibold">{w.t('language')}</Text>
+            <Box flexDirection="column" gap="xs">
+              <Button key="lang-auto" plain dimColor={choice !== ''} label={`${choice === '' ? '●' : '○'} ${w.t('langAuto')}`} onPress={() => setLanguage($, null)} />
+              <Text size="caption" dimColor>{w.t('langAutoHint')}</Text>
+            </Box>
+            <Box flexDirection="row" flexWrap="wrap" gap="sm">
+              {languageOptions(lang).map(tag => (
+                <Button key={`lang-${tag}`} plain dimColor={baseOf(tag) !== baseOf(lang)} label={nativeName(tag)} onPress={() => setLanguage($, tag)} />
+              ))}
+            </Box>
+            <Input
+              key="lang-other"
+              placeholder={w.t('langOther')}
+              submitLabel="OK"
+              onSubmit={value => {
+                const tag = cleanTag(value)
+                if (value.trim() !== '' && (tag !== 'en' || /^en\b/i.test(value.trim()))) void setLanguage($, tag)
+              }}
+            />
+          </Box>
+        )}
+
+        {snap.error !== null && <Text size="footnote" color="error">{w.t('readError', { m: snap.error })}</Text>}
 
         {/* ------------------------------------------ your note */}
         {note && (
           <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="warning" paddingX="md" paddingY="sm">
             <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
-              <Text size="caption" weight="semibold" color="warning">{w.yourNote}</Text>
-              <Button key="drop-note" plain dimColor label={w.delete} onPress={() => dropNote($, note.at)} />
+              <Text size="caption" weight="semibold" color="warning">{w.t('yourNote')}</Text>
+              <Button key="drop-note" plain dimColor label={w.t('delete')} onPress={() => dropNote($, note.at)} />
             </Box>
             <Text>{note.text}</Text>
             <Text size="caption" dimColor>{[when(note.at), note.branch].filter(Boolean).join(' · ')}</Text>
@@ -460,7 +618,7 @@ export const register: Register = on => {
         {/* ------------------------------------------ where you left off */}
         {last ? (
           <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="claude" paddingX="md" paddingY="md">
-            <Text size="caption" weight="semibold" color="claude">{`${w.lastSession} · ${when(last.lastAt).toLocaleUpperCase(lang)}`}</Text>
+            <Text size="caption" weight="semibold" color="claude">{`${w.t('lastSession')} · ${upper(when(last.lastAt), lang)}`}</Text>
             <Text size="body" weight="semibold">{last.title}</Text>
             {last.recap ? (
               <Text size="footnote">{last.recap}</Text>
@@ -469,13 +627,13 @@ export const register: Register = on => {
             ) : null}
             {last.lastPrompt && (
               <Box flexDirection="column" gap="xs">
-                <Text size="caption" dimColor weight="semibold">{w.lastRequest}</Text>
+                <Text size="caption" dimColor weight="semibold">{w.t('lastRequest')}</Text>
                 <Text size="footnote" dimColor italic maxLines={3}>{`“${last.lastPrompt}”`}</Text>
               </Box>
             )}
             {last.openSteps.length > 0 && (
               <Box flexDirection="column" gap="xs">
-                <Text size="caption" dimColor weight="semibold">{w.openSteps}</Text>
+                <Text size="caption" dimColor weight="semibold">{w.t('openSteps')}</Text>
                 {last.openSteps.map(step => (
                   <Text size="footnote" color={step.isActive ? 'claude' : undefined}>{`${step.isActive ? '◐' : '○'}  ${step.text}`}</Text>
                 ))}
@@ -483,34 +641,34 @@ export const register: Register = on => {
             )}
             {where !== '' && <Text size="caption" dimColor mono>{where}</Text>}
             <Box flexDirection="row" gap="sm" flexWrap="wrap">
-              <Button key="resume" variant="primary" label={w.resume} onPress={() => $.prompt.fill({ text: resumePrompt(snap, lang), mode: 'replace' })} />
+              <Button key="resume" variant="primary" label={w.t('resume')} onPress={() => $.prompt.fill({ text: resumePrompt(snap, w), mode: 'replace' })} />
             </Box>
           </Box>
         ) : (
           <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="subtle" paddingX="md" paddingY="md">
-            <Text weight="semibold">{w.noSession}</Text>
-            <Text size="footnote" dimColor>{w.noSessionHint}</Text>
+            <Text weight="semibold">{w.t('noSession')}</Text>
+            <Text size="footnote" dimColor>{w.t('noSessionHint')}</Text>
           </Box>
         )}
 
         {/* ------------------------------------------ Claude's briefing */}
         <Box flexDirection="column" gap="sm">
-          <Text size="caption" dimColor weight="semibold">{w.briefTitle}</Text>
+          <Text size="caption" dimColor weight="semibold">{w.t('briefTitle')}</Text>
           {briefing?.status === 'loading' ? (
-            <Progress label={w.briefLoading} />
+            <Progress label={w.t('briefLoading')} />
           ) : briefing?.status === 'done' ? (
             <Box flexDirection="column" gap="xs">
               <Markdown key="brief" text={briefing.text} />
               <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
-                <Text size="caption" dimColor>{w.briefMade(when(briefing.at))}</Text>
-                <Button key="brief-again" plain dimColor label={w.briefAgain} onPress={() => void $.clock.after(0, () => void makeBrief($))} />
+                <Text size="caption" dimColor>{w.t('briefMade', { when: when(briefing.at) })}</Text>
+                <Button key="brief-again" plain dimColor label={w.t('briefAgain')} onPress={() => void $.clock.after(0, () => void makeBrief($))} />
               </Box>
             </Box>
           ) : (
             <Box flexDirection="column" gap="xs">
               {briefing?.status === 'error' && <Text size="footnote" color="error">{briefing.text}</Text>}
-              <Text size="footnote" dimColor>{w.briefHint}</Text>
-              <Button key="brief" variant="primary" label={w.briefButton} onPress={() => void $.clock.after(0, () => void makeBrief($))} />
+              <Text size="footnote" dimColor>{w.t('briefHint')}</Text>
+              <Button key="brief" variant="primary" label={w.t('briefButton')} onPress={() => void $.clock.after(0, () => void makeBrief($))} />
             </Box>
           )}
         </Box>
@@ -518,26 +676,26 @@ export const register: Register = on => {
         {/* ------------------------------------------ automatic memory */}
         <Box flexDirection="column" gap="xs">
           <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
-            <Text size="caption" dimColor weight="semibold">{w.autoTitle}</Text>
-            <Button key="auto-memory" plain dimColor={!isAuto} label={isAuto ? w.on : w.off} onPress={() => setAutoMemory($, !isAuto)} />
+            <Text size="caption" dimColor weight="semibold">{w.t('autoTitle')}</Text>
+            <Button key="auto-memory" plain dimColor={!isAuto} label={isAuto ? w.t('on') : w.t('off')} onPress={() => setAutoMemory($, !isAuto)} />
           </Box>
           <Text size="footnote" dimColor={!(isAuto && wasGiven)} color={isAuto && wasGiven ? 'success' : undefined}>
-            {!isAuto ? w.autoOff : wasGiven ? w.autoGiven : w.autoWaiting}
+            {!isAuto ? w.t('autoOff') : wasGiven ? w.t('autoGiven') : w.t('autoWaiting')}
           </Text>
           {snap.memorySavedAt !== null && (
-            <Text size="caption" dimColor>{w.autoSaved(when(snap.memorySavedAt), snap.memoryCount)}</Text>
+            <Text size="caption" dimColor>{w.t('autoSaved', { when: when(snap.memorySavedAt), n: snap.memoryCount })}</Text>
           )}
         </Box>
 
         {/* ------------------------------------------ leave a note */}
         <Box flexDirection="column" gap="xs">
-          <Text size="caption" dimColor weight="semibold">{w.leaving}</Text>
+          <Text size="caption" dimColor weight="semibold">{w.t('leaving')}</Text>
           <Input
             key="note"
-            placeholder={w.notePlaceholder}
-            submitLabel={w.save}
+            placeholder={w.t('notePlaceholder')}
+            submitLabel={w.t('save')}
             onSubmit={async value => {
-              if (await saveNote($, value)) $.ui.toast(w.noteSaved)
+              if (await saveNote($, value)) $.ui.toast(w.t('noteSaved'))
             }}
           />
         </Box>
@@ -545,12 +703,12 @@ export const register: Register = on => {
         {/* ------------------------------------------ workstreams */}
         {streams.length > 1 && (
           <Box flexDirection="column" gap="sm">
-            <Text size="caption" dimColor weight="semibold">{w.workstreams}</Text>
+            <Text size="caption" dimColor weight="semibold">{w.t('workstreams')}</Text>
             {streams.slice(0, 5).map(s => (
               <Box flexDirection="column" gap="xs">
                 <Box flexDirection="row" justifyContent="space-between" gap="sm">
                   <Text size="footnote" weight="medium" mono wrap="truncate-end">{s.label}</Text>
-                  <Text size="caption" dimColor tabular>{`${w.sessionsN(s.count)} · ${when(s.last.lastAt)}`}</Text>
+                  <Text size="caption" dimColor tabular>{`${w.t('sessionsN', { n: s.count })} · ${when(s.last.lastAt)}`}</Text>
                 </Box>
                 <Text size="caption" dimColor maxLines={1}>{s.last.title}</Text>
               </Box>
@@ -564,19 +722,19 @@ export const register: Register = on => {
             <Text size="caption" dimColor weight="semibold">GIT</Text>
             {gap > 0 && (
               <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="warning" paddingX="md" paddingY="sm">
-                <Text size="footnote" weight="semibold" color="warning">{w.gapTitle}</Text>
-                <Text size="footnote">{w.gapText(when(git.commits[0]?.at ?? 0), when(last?.lastAt ?? 0), gap)}</Text>
+                <Text size="footnote" weight="semibold" color="warning">{w.t('gapTitle')}</Text>
+                <Text size="footnote">{w.t('gapText', { commitAgo: when(git.commits[0]?.at ?? 0), workAgo: when(last?.lastAt ?? 0), n: gap })}</Text>
               </Box>
             )}
-            <Text size="footnote" color={git.changes > 0 ? 'warning' : 'success'}>{git.changes > 0 ? w.dirty(git.changes) : w.clean}</Text>
+            <Text size="footnote" color={git.changes > 0 ? 'warning' : 'success'}>{git.changes > 0 ? w.t('dirty', { n: git.changes }) : w.t('clean')}</Text>
             {git.changedFiles.slice(0, 5).map(path => (
               <Text size="caption" dimColor mono wrap="truncate-start">{`  ${path}`}</Text>
             ))}
-            {git.changes > 5 && <Text size="caption" dimColor>{w.moreFiles(git.changes - 5)}</Text>}
+            {git.changes > 5 && <Text size="caption" dimColor>{w.t('moreFiles', { n: git.changes - 5 })}</Text>}
 
             {git.commits.length > 0 && (
               <Box flexDirection="column" gap="xs" marginTop="xs">
-                <Text size="caption" dimColor weight="semibold">{w.recentCommits}</Text>
+                <Text size="caption" dimColor weight="semibold">{w.t('recentCommits')}</Text>
                 {git.commits.slice(0, 3).map(c => (
                   <Box flexDirection="row" justifyContent="space-between" gap="sm">
                     <Text size="footnote" wrap="truncate-end">{c.subject}</Text>
@@ -588,17 +746,17 @@ export const register: Register = on => {
 
             {git.worktrees.length > 1 && (
               <Box flexDirection="column" gap="xs" marginTop="xs">
-                <Text size="caption" dimColor weight="semibold">{w.worktrees(git.worktrees.length)}</Text>
+                <Text size="caption" dimColor weight="semibold">{w.t('worktrees', { n: git.worktrees.length })}</Text>
                 {[...git.worktrees]
                   .sort((a, b) => Number(b.isHere) - Number(a.isHere) || b.changes - a.changes)
                   .slice(0, 8)
                   .map(wt => (
                     <Box flexDirection="row" justifyContent="space-between" gap="sm">
                       <Text size="footnote" wrap="truncate-end" color={wt.isHere ? 'claude' : undefined}>
-                        {`${wt.isMain ? w.mainFolder : wt.name}${wt.branch ? `  ${wt.branch}` : ''}`}
+                        {`${wt.isMain ? w.t('mainFolder') : wt.name}${wt.branch ? `  ${wt.branch}` : ''}`}
                       </Text>
                       <Text size="caption" dimColor tabular>
-                        {[wt.changes > 0 ? w.changesShort(wt.changes) : w.cleanShort, wt.lastCommitAt ? when(wt.lastCommitAt) : null]
+                        {[wt.changes > 0 ? w.t('changesShort', { n: wt.changes }) : w.t('cleanShort'), wt.lastCommitAt ? when(wt.lastCommitAt) : null]
                           .filter(Boolean)
                           .join(' · ')}
                       </Text>
@@ -612,15 +770,15 @@ export const register: Register = on => {
         {/* ------------------------------------------ two weeks */}
         {Svg && (snap.sessionDays.length > 0 || (git?.commitDays.length ?? 0) > 0) && (
           <Box flexDirection="column" gap="xs">
-            <Text size="caption" dimColor weight="semibold">{w.twoWeeks}</Text>
-            <Svg source={activitySvg(snap.sessionDays, git?.commitDays ?? [], now, lang)} alt={w.twoWeeksAlt} />
+            <Text size="caption" dimColor weight="semibold">{w.t('twoWeeks')}</Text>
+            <Svg source={activitySvg(snap.sessionDays, git?.commitDays ?? [], now, w)} alt={w.t('twoWeeksAlt')} />
           </Box>
         )}
 
         {/* ------------------------------------------ earlier sessions */}
         {snap.sessions.length > 1 && (
           <Box flexDirection="column" gap="sm">
-            <Text size="caption" dimColor weight="semibold">{w.earlier}</Text>
+            <Text size="caption" dimColor weight="semibold">{w.t('earlier')}</Text>
             {snap.sessions.filter(c => c !== last).slice(0, 6).map(c => (
               <Box flexDirection="column" gap="xs">
                 <Box flexDirection="row" justifyContent="space-between" gap="sm">
@@ -637,7 +795,7 @@ export const register: Register = on => {
         )}
 
         {/* ------------------------------------------ footer */}
-        <Text size="caption" dimColor>{w.footer(snap.scanned, clockTime(snap.loadedAt))}</Text>
+        <Text size="caption" dimColor>{w.t('footer', { n: snap.scanned, time: clockTime(snap.loadedAt) })}</Text>
       </Box>
     )
   })

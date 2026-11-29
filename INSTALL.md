@@ -1,6 +1,6 @@
 # Installing Where I Left Off (claude-memory): instructions for Claude
 
-You are Claude, and someone gave you this repository and asked you to install it. Follow these steps in order. Say what each step does in one short line, in the person's language. Do nothing that is not listed here without asking first.
+You are Claude, and someone gave you this repository and asked you to install it. Follow these steps in order. Say what each step does in one short line, in the person's language (whatever it is: answer in the language they wrote to you in). Do nothing that is not listed here without asking first.
 
 ## 0. Make sure you can run commands
 
@@ -40,7 +40,7 @@ Tell them, briefly: how many projects it found and the top few by name (the last
 - They do not need a command: their first message in a new chat already carries where they left off. Asking "where did we leave off?" gets an answer straight away, without Claude opening files.
 - After each of Claude's replies, the chat is saved to the project's memory, so it survives Claude Code deleting old transcripts.
 - `/where-was-i` opens the panel, `/leave-note <text>` leaves a note for next time. In Turkish: `/nerede-kaldim` and `/biraktim`.
-- The panel has an on/off switch for the automatic memory. It speaks English or Turkish, following the language they write in; the TR/EN button fixes it.
+- The panel has an on/off switch for the automatic memory. It works in any language: it opens in the computer's language, follows the language they write in, and the 🌐 button picks one for good. For a language other than English or Turkish, Claude translates the panel once on first use (a small, one-time request) and keeps it in `~/.nerede-kaldim/i18n/`.
 
 ## 4. Offer the desktop app (optional)
 
