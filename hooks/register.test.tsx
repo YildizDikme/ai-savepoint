@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Snapshot } from '../types'
 
+import { writtenLang } from './i18n'
 import { judgeWork, parseTail, workFolders } from './scan'
 import type { Touched } from './scan'
 import { mergeSessions } from './store'
@@ -292,4 +293,13 @@ test('a chat that only asked something is left out of the other sessions and the
   expect(note).toContain('Last working session: "Windows ses kaydı"')
   expect(note.includes('"Nerede kalmıştık?"')).toBe(false)
   expect(workstreams([asked, ...SNAP.sessions]).find(w => w.label === 'test-normal')?.last.title).toBe('Windows ses kaydı')
+})
+
+test('the panel can tell Turkish from English in what the person writes', async () => {
+  expect(writtenLang('Dosyalara bakmadan söyle: nerede kalmıştık?')).toBe('tr')
+  expect(writtenLang('tamam şimdi devam et')).toBe('tr')
+  expect(writtenLang('where did we leave off?')).toBe('en')
+  expect(writtenLang('Fix the login bug and run the tests')).toBe('en')
+  expect(writtenLang('ok')).toBe(null)
+  expect(writtenLang('npm run build')).toBe(null)
 })

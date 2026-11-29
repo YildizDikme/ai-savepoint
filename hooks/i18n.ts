@@ -54,6 +54,25 @@ export async function systemLang($: EngineInterface): Promise<Lang> {
   }
 }
 
+const TR_WORDS =
+  /(^|[\s,.!?:;"'(])(ve|bir|bu|şu|ne|neden|nasıl|için|ile|mı|mi|mu|mü|da|de|ama|çok|daha|yap|yaz|bak|söyle|değil|var|yok|evet|hayır|tamam|şimdi|nerede|hadi|sonra|önce)(?=$|[\s,.!?:;"')])/g
+const EN_WORDS =
+  /(^|[\s,.!?:;"'(])(the|and|is|are|what|where|how|why|please|this|that|with|for|you|we|did|left|off|can|should|let's|now|next|first|then)(?=$|[\s,.!?:;"')])/g
+
+/**
+ * The language a message is written in, when it is clearly Turkish or English;
+ * null when it is too short or mixed to tell. Letters only Turkish uses (ğ, ı, ş, İ)
+ * weigh more than words.
+ */
+export function writtenLang(text: string): Lang | null {
+  const t = text.toLocaleLowerCase('tr')
+  const tr = (t.match(TR_WORDS) ?? []).length + 2 * (t.match(/[ğış]/g) ?? []).length
+  const en = (t.match(EN_WORDS) ?? []).length
+  if (tr >= 2 && tr > en) return 'tr'
+  if (en >= 2 && en > tr) return 'en'
+  return null
+}
+
 const TR = {
   title: 'Nerede Kaldım',
   heading: 'Nerede kaldım?',

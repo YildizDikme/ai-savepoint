@@ -8,7 +8,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Brief, Note, Snapshot } from '../types'
 
-import { ago, clockTime, type Lang, systemLang, WORDS } from './i18n'
+import { ago, clockTime, type Lang, systemLang, WORDS, writtenLang } from './i18n'
 import { baseName, configDir, homeDir, readGit, readSessionFile, readSessions } from './scan'
 import { changeProject, mergeSessions, readMemory, readProject, saveBrief, saveSession, writeMemory } from './store'
 import {
@@ -34,6 +34,8 @@ const injected = atom({ plugin: 'where-i-left-off', key: 'injected' } as const, 
 const language = atom({ plugin: 'where-i-left-off', key: 'lang' } as const, 'en')
 const AUTO_KEY = 'autoMemory'
 const LANG_KEY = 'lang'
+const LANG_GUESS_KEY = 'langGuess'
+const isLang = (v: unknown): v is Lang => v === 'tr' || v === 'en'
 
 async function words($: Engine) {
   return WORDS[await read($, language)]
@@ -271,6 +273,19 @@ async function openPane($: Engine, focus = false): Promise<void> {
   await $.ui.open({ id: PANE, title: (await words($)).title, ...(focus ? { focus: true } : {}) })
 }
 
+/**
+ * Without a choice on the TR/EN button, the panel follows the language the
+ * person writes in, and remembers it for the next chat. A Mac set to English
+ * whose owner writes Turkish gets a Turkish panel.
+ */
+async function followWriting($: Engine, text: string): Promise<void> {
+  if (isLang(await $.store.get(LANG_KEY))) return
+  const lang = writtenLang(text)
+  if (!lang) return
+  await $.store.set(LANG_GUESS_KEY, lang)
+  await update($, language, () => lang)
+}
+
 /** The "where you left off" note for this chat's first message, or null (later messages, memory off, nothing known). */
 async function firstChatNote($: Engine): Promise<string | null> {
   if (await read($, injected)) return null
@@ -309,13 +324,17 @@ export const register: Register = on => {
     await $.command.register({ name: 'where-was-i', description: WORDS.en.cmdPanel })
     await $.command.register({ name: 'leave-note', description: WORDS.en.cmdNote, argumentHint: WORDS.en.cmdNoteHint })
 
-    const [storedAuto, storedLang] = await Promise.all([
+    // The panel's language: the TR/EN button's choice, else the language the
+    // person wrote in last time, else the computer's.
+    const [storedAuto, storedLang, guessed] = await Promise.all([
       $.store.get(AUTO_KEY).catch(() => undefined),
       $.store.get(LANG_KEY).catch(() => undefined),
+      $.store.get(LANG_GUESS_KEY).catch(() => undefined),
     ])
     await update($, autoMemory, () => storedAuto !== false)
-    await update($, language, () => (storedLang === 'tr' || storedLang === 'en' ? storedLang : 'en'))
-    if (storedLang !== 'tr' && storedLang !== 'en') {
+    const known = isLang(storedLang) ? storedLang : isLang(guessed) ? guessed : null
+    await update($, language, () => known ?? 'en')
+    if (!known) {
       void $.clock.after(0, async () => {
         const lang = await systemLang($)
         await update($, language, () => lang)
@@ -332,6 +351,7 @@ export const register: Register = on => {
   // context beside the prompt (the model reads it, the screen does not show it).
   on('prompt.submit', async ($, e, next) => {
     if (e.command || e.isMeta) return next(e)
+    void followWriting($, e.text).catch(() => {})
     const text = await firstChatNote($).catch(() => null)
     if (!text) return next(e)
     return next({ ...e, context: [...(e.context ?? []), text] })
