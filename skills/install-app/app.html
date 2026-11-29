@@ -289,6 +289,8 @@ h2, h3 { text-wrap: balance; }
 .sx-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sx-text { font-size: 14px; overflow-wrap: anywhere; }
 .sx-row.active .sx-text { font-weight: 560; }
+.src-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; background: var(--surface-2); color: var(--fg-3); font-size: 11px; font-weight: 500; vertical-align: 1px; }
+.steps.recap-open li::before { border-style: dashed; }
 .sx-meta { font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .sx-acts { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .recipe { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -519,6 +521,14 @@ git worktree list --porcelain 2>/dev/null | while IFS= read -r l; do
 done
 </script>
 
+<script type="text/plain" id="sh-deep">
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  printf '@@F %s\n' "$f"
+  grep -aoE '"name":"(Edit|Write|MultiEdit|NotebookEdit)","input":\{[^{}]{0,250}"(file_path|notebook_path)":"[^"]+"' "$f" | sed -E 's/.*"(file_path|notebook_path)":"//; s/"$//' | sort | uniq -c | sort -rn | head -n 300
+done
+</script>
+
 <script type="text/plain" id="sh-week">
 while IFS= read -r d; do
   [ -d "$d" ] || continue
@@ -531,7 +541,7 @@ done
 /* Everything that reads the computer. No DOM in here. */
 var Core = (function () {
   var D = null, HOME = '', BASE = '', SH = {};
-  var recs = [], memories = [], roots = {}, infoByKey = {};
+  var recs = [], memories = [], roots = {}, infoByKey = {}, scanFiles = {}, scanMems = [];
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var shq = function (s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; };
   var enc = function (p) { return p.replace(/[^a-zA-Z0-9]/g, '-'); };
@@ -690,6 +700,19 @@ var Core = (function () {
     }
     return parseExtract(r.stdout || '');
   }
+  /* A long session's file changes can sit far before its last 600 KB. grep pulls every
+     Edit/Write path out of the whole file (nothing else of it is kept), once per size. */
+  async function deepChunk(paths) {
+    var r = await run(SH.deep, paths.join('\n') + '\n', 300000);
+    var out = {}, cur = null;
+    (r.stdout || '').split('\n').forEach(function (l) {
+      if (l.indexOf('@@F ') === 0) { cur = l.slice(4); out[cur] = []; return; }
+      var m = /^\s*(\d+)\s+(.+)$/.exec(l); if (!cur || !m) return;
+      var path = m[2]; try { path = JSON.parse('"' + m[2] + '"'); } catch (e) {}
+      if (path[0] === '/') out[cur].push([path, +m[1]]);
+    });
+    return out;
+  }
   async function resolveDirs(dirs, force) {
     var now = Date.now();
     var todo = dirs.filter(function (d) { var c = roots[d]; return force || !c || now - c.at > 12 * 3600e3; });
@@ -747,10 +770,15 @@ var Core = (function () {
     }
     var files = {};
     listed.files.forEach(function (f) {
-      var rec = fresh[f.path] || (cache.files[f.path] && cache.files[f.path].size === f.size ? cache.files[f.path].rec : null);
-      if (rec) files[f.path] = { size: f.size, rec: rec };
+      var old = cache.files[f.path];
+      var rec = fresh[f.path] || (old && old.size === f.size ? old.rec : null);
+      if (rec) files[f.path] = { size: f.size, rec: rec, deep: old && old.deepSize === f.size ? old.deep : null, deepSize: old && old.deepSize === f.size ? f.size : 0 };
     });
-    recs = Object.keys(files).map(function (p) { return files[p].rec; }).filter(function (r) { return r.lastAt > 0; });
+    scanFiles = files; scanMems = listed.mems;
+    recs = Object.keys(files).map(function (p) {
+      var e = files[p];
+      return e.deep && e.deep.length ? Object.assign({}, e.rec, { edits: mergeTally(e.rec.edits, e.deep) }) : e.rec;
+    }).filter(function (r) { return r.lastAt > 0; });
     memories = listed.mems;
     /* The mod keeps a deeper record of which files each transcript changed; use it too. */
     var touched = (await readJSON(BASE + '/mod-touched.json', null)) || {};
@@ -776,6 +804,42 @@ var Core = (function () {
     progress('git', 0, 0);
     infoByKey = await projectInfo(keys);
     return { none: listed.none && !memories.length, total: listed.files.length };
+  }
+  /* Runs after the app has drawn: grep every long transcript once (cached by size), then
+     work the merged file changes into the model. Answers how many files it read. */
+  async function deepScan(progress) {
+    progress = progress || function () {};
+    var files = scanFiles;
+    var todo = Object.keys(files).filter(function (p) { return files[p].size > 600000 && !files[p].deep; });
+    if (!todo.length) return 0;
+    var chunks = []; for (var i = 0; i < todo.length; i += 6) chunks.push(todo.slice(i, i + 6));
+    var k = 0, done = 0;
+    var worker = async function () {
+      while (k < chunks.length) {
+        var part = chunks[k++];
+        try {
+          var got = await deepChunk(part);
+          part.forEach(function (p) { files[p].deep = got[p] || []; files[p].deepSize = files[p].size; });
+        } catch (e) { console.warn('deep scan', e); }
+        done += part.length; progress(done, todo.length);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    var touched = (await readJSON(BASE + '/mod-touched.json', null)) || {};
+    recs = Object.keys(files).map(function (p) {
+      var e = files[p], r = e.rec;
+      if (e.deep && e.deep.length) r = Object.assign({}, r, { edits: mergeTally(r.edits, e.deep) });
+      var m = touched[p];
+      if (m && typeof m === 'object') r = Object.assign({}, r, { edits: mergeTally(r.edits, m.edits), cdirs: mergeTally(r.cdirs, m.cmds) });
+      return r;
+    }).filter(function (r) { return r.lastAt > 0; });
+    var want = {};
+    recs.forEach(function (r) { r.edits.forEach(function (e) { var d = stripWt(norm(dirOf(e[0]))); if (!excluded(d) && !roots[d]) want[d] = 1; }); });
+    await resolveDirs(Object.keys(want), false);
+    try { await writeFile('app-cache.json', JSON.stringify({ v: 3, files: files, roots: roots })); } catch (e) { console.warn('cache not saved', e); }
+    var missing = keysOf(build({ projects: {}, pinned: [] })).filter(function (key) { return !infoByKey[key]; });
+    if (missing.length) { var more = await projectInfo(missing); Object.keys(more).forEach(function (key) { infoByKey[key] = more[key]; }); }
+    return todo.length;
   }
   function mergeTally(a, b) {
     var m = {};
@@ -984,7 +1048,7 @@ var Core = (function () {
       return HOME;
     },
     sh: function (script) { return run(script, null, 20000); },
-    scan: scan, build: build, gitDetail: gitDetail, readNotes: readNotes, changeNotes: changeNotes, entry: entry,
+    scan: scan, build: build, deepScan: deepScan, gitDetail: gitDetail, readNotes: readNotes, changeNotes: changeNotes, entry: entry,
     readRel: readRel, changeRel: changeRel, relBlank: relBlank,
     readStore: readStore, changeStore: changeStore, storeBlank: storeBlank, weekCommits: weekCommits,
     writeText: function (name, text) { return writeFile(name, text); },
@@ -1092,6 +1156,7 @@ const TR = {
   start: 'Başla',
   welcomeAgain: "İzin penceresi açılmadı ya da izin bu pencereye ulaşmadı. “İzinleri aç”a bas ve Tam erişim'i aç. Ya da uygulamayı kapatıp (⌘Q) yeniden aç ve Başla'ya bas.",
   details: 'Ayrıntılar',
+  recapOpenLbl: 'Özette yarım kalanlar', fromSummary: 'özetten', fromSummaryTip: "Claude'un bu oturumun sonunda yazdığı özetten alındı.",
   openReqMissing: "Claude Code'daki {name} projesi listede yok. Bu projede henüz kayıtlı bir oturum olmayabilir.",
   hiddenWin: "Claude tam ekrandaki bir pencerede izin soramıyor. Pencereyi tam ekrandan çıkar (⌃⌘F ya da sol üstteki yeşil düğme) ve Başla'ya tekrar bas.",
   fsNote: 'İzin verene kadar pencere tam ekran olamaz, çünkü Claude izin penceresini tam ekranda açamıyor. İzin verince yeniden tam ekran yapabilirsin.',
@@ -1104,6 +1169,7 @@ const TR = {
   unavailTitle: 'Tam erişim şu an kullanılamıyor',
   unavailBody: "Claude masaüstü uygulaması hâlâ oturum açıyor olabilir ya da uygulamada başka bir kuruluş seçili olabilir. Doğru kuruluşa geç ve Tekrar dene'ye bas. Sürerse uygulamayı kapatıp yeniden aç.",
   loading: 'Oturumlar okunuyor',
+  deepProgress: 'Uzun oturumlar taranıyor: {done} / {total}',
   loadList: 'Projeler aranıyor…', loadRead: '{done} / {total} oturum dosyası', loadRoots: 'Oturumlar projelerle eşleştiriliyor…', loadGit: 'Git bilgileri okunuyor…',
   loadFirst: 'İlk açılış biraz sürebilir. Sonra yalnızca değişen oturumlar okunur.',
   emptyTitle: 'Henüz Claude Code oturumu yok',
@@ -1257,6 +1323,7 @@ const EN = {
   start: 'Start',
   welcomeAgain: "The permission dialog didn't open, or the permission hasn't reached this window. Press “Open Permissions” and turn on Full access. Or quit the app (⌘Q), open it again and press Start.",
   details: 'Details',
+  recapOpenLbl: 'Left open in the summary', fromSummary: 'from summary', fromSummaryTip: "Taken from the summary Claude wrote at the end of this session.",
   openReqMissing: "The project {name} from Claude Code isn't in the list. It may not have a saved session yet.",
   hiddenWin: "Claude can't ask for permission over a full-screen window. Take the window out of full screen (⌃⌘F or the green button at the top left) and press Start again.",
   fsNote: "Until you allow access the window can't go full screen, because Claude can't open its permission dialog there. You can go full screen again right after.",
@@ -1269,6 +1336,7 @@ const EN = {
   unavailTitle: "Full access isn't available right now",
   unavailBody: 'The Claude desktop app may still be signing in, or another organization may be selected there. Switch to the right one and press Try again. If it persists, quit the app and open it again.',
   loading: 'Reading sessions',
+  deepProgress: 'Reading long sessions: {done} / {total}',
   loadList: 'Looking for projects…', loadRead: '{done} / {total} session files', loadRoots: 'Matching sessions to projects…', loadGit: 'Reading git…',
   loadFirst: 'The first run can take a little while. After that only changed sessions are read.',
   emptyTitle: 'No Claude Code sessions yet',
@@ -1731,7 +1799,7 @@ async function start() {
     if (!S.ready) {
       S.home = await Core.init(S.desktop, {
         list: $('#sh-list').textContent, extract: $('#sh-extract').textContent, roots: $('#sh-roots').textContent,
-        info: $('#sh-info').textContent, git: $('#sh-git').textContent, week: $('#sh-week').textContent
+        info: $('#sh-info').textContent, git: $('#sh-git').textContent, week: $('#sh-week').textContent, deep: $('#sh-deep').textContent
       });
       S.ready = true;
       diag('tam erişim açık, okumaya başlıyorum');
@@ -1773,12 +1841,36 @@ async function load(force) {
     gateView = null;
     renderShell();
     updateTray();
+    deepInBackground();
     if (!S.shortcutSet) { S.shortcutSet = true; setupShortcut(); }
   } catch (e) {
     diag('okuma hatası: ' + (e && e.message || e));
     if ($('.app')) toast(t('saveFailed', { msg: String(e && e.message || e) }));
     else showGate('error', { msg: String(e && e.message || e) });
   } finally { S.scanning = false; setBusy(false); }
+}
+/* Long sessions are read in full (grep only) after the first paint, so the app opens at once;
+   when that finds file changes the first pass missed, "where you left off" is redrawn. */
+let deepRunning = false;
+async function deepInBackground() {
+  if (deepRunning || !S.ready) return;
+  deepRunning = true;
+  const foot = $('#pcount');
+  try {
+    const n = await Core.deepScan((done, total) => { const f = $('#pcount'); if (f) f.textContent = t('deepProgress', { done: num(done), total: num(total) }); });
+    if (n) {
+      S.model = Core.build(S.notes);
+      if (!S.model.byKey[S.sel]) S.sel = ordered()[0]?.key;
+      const ct = $('#content'); const sc = ct ? ct.scrollTop : 0;
+      if ($('.app')) { renderList(); renderToolbar(); renderNav(); renderView(); if (ct && S.view !== 'map') ct.scrollTop = sc; }
+      updateTray();
+      diag('uzun oturumlar tarandı: ' + n);
+    }
+  } catch (e) { diag('derin tarama: ' + (e && e.message || e)); }
+  finally {
+    deepRunning = false;
+    const f = $('#pcount'); if (f) f.textContent = tp('projectsCount', S.model.list.length);
+  }
 }
 function setBusy(on) { const b = $('#refresh'); if (b) { b.disabled = on; b.innerHTML = on ? '<div class="spinner"></div>' : ICON.refresh; } }
 function refresh() { const now = Date.now(); if (now - S.lastRefresh < 600 || !S.ready) return; S.lastRefresh = now; load(true); }
@@ -1897,6 +1989,37 @@ function chips(c, opts = {}) {
   if (opts.noChange && !c.insideWork) out.push(`<span class="chip"><span>${esc(t('noChanges'))}</span></span>`);
   return out.join('');
 }
+/* What Claude's own summary says is still open ("not tested on Safari yet", "4K henüz alınmadı").
+   Sentences that only say nothing was committed or pushed are left out: the git section
+   shows that live, while a summary keeps saying it after the commit. */
+const OPEN_TR = /(?<![\p{L}])(henüz|yapılmadı|denenmedi|test edilmedi|kontrol edilmedi|doğrulanmadı|bakılmadı|eksik|yapılacak|sırada|bekliyor|tamamlanmadı|bitmedi|düzeltilmedi|alınmadı|kurulmadı|yüklenmedi|eklenmedi)(?![\p{L}])/iu;
+const OPEN_EN = /(?<![\w-])(not yet|not (?:checked|tested|verified|done|run|tried|fixed|confirmed|uploaded|built|added)|still (?:to do|needs?|missing|open|pending)|remaining|todo|left to|unverified|untested|pending|next step|needs? (?:a |to |your )?(?:test|check|review|approval|decision)|hasn't been|haven't been|isn't (?:checked|tested|done|verified)|nothing (?:is |was )?uploaded)(?![\w-])/iu;
+const ONLY_GIT = /(?<![\p{L}])(commit|push|stage|merge)/iu;
+function recapOpen(text) {
+  if (!text) return [];
+  const out = [];
+  const hit = x => OPEN_TR.test(x) || OPEN_EN.test(x);
+  for (const sentence of String(text).split(/(?<=[.!?])\s+|\n+/)) {
+    for (let part of sentence.split(/;\s+/)) {
+      part = part.trim().replace(/^[-*•]\s*/, '');
+      let clauses = part.split(/,\s+/);
+      /* Commit and push clauses go (git shows those live); a long sentence keeps only what is open. */
+      if (ONLY_GIT.test(part)) clauses = clauses.filter(x => !ONLY_GIT.test(x));
+      if (part.length > 60) { const open = clauses.filter(hit); if (open.length) clauses = open; }
+      part = clauses.join(', ').replace(/^(and|but|ve|ama|ancak|fakat)\s+/i, '');
+      if (part.length < 8 || !hit(part)) continue;
+      const clean = part.replace(/[.;,\s]+$/, '');
+      if (!out.includes(clean)) out.push(clean[0].toLocaleUpperCase(S.lang) + clean.slice(1));
+    }
+  }
+  return out.slice(0, 5);
+}
+function recapOpenHTML(c) {
+  const steps = new Set((c.openSteps || []).map(st => st.text));
+  const items = recapOpen(c.recap).filter(x => !steps.has(x));
+  if (!items.length) return '';
+  return `<div class="blk"><span class="lbl">${esc(t('recapOpenLbl'))}</span><ul class="steps recap-open">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+}
 function stepsHTML(steps) {
   if (!steps || !steps.length) return '';
   return `<div class="blk"><span class="lbl">${esc(t('openSteps'))}</span><ul class="steps">${steps.slice(0, 8).map(s => `<li class="${s.isActive ? 'active' : ''}">${esc(s.text)}</li>`).join('')}</ul></div>`;
@@ -1906,7 +2029,8 @@ function sessionBody(c) {
     c.recap ? `<div class="blk"><span class="lbl">${esc(t('claudeSummary'))}</span><p>${esc(c.recap)}</p></div>`
       : c.lastReply ? `<div class="blk"><span class="lbl">${esc(t('claudeLastReply'))}</span><p class="clamp">${esc(c.lastReply)}</p></div>` : '',
     c.lastPrompt ? `<div class="blk"><span class="lbl">${esc(t('lastPrompt'))}</span><blockquote>${esc(c.lastPrompt)}</blockquote></div>` : '',
-    stepsHTML(c.openSteps)
+    stepsHTML(c.openSteps),
+    recapOpenHTML(c)
   ].join('');
 }
 function renderDetail() {
@@ -2857,12 +2981,29 @@ const VIEWS = ['inbox', 'week', 'recipes', 'map'];
 
 /* ====================== unfinished steps, every project ====================== */
 function inboxItems() {
+  if (S._ib && S._ibM === S.model && S._ibD === S.data) return S._ib;
   const out = [];
-  for (const p of S.model.list) for (const c of p.sessions) for (const st of c.openSteps || []) {
-    const k = stepKey(c.id, st.text);
-    out.push({ k, text: st.text, active: st.isActive, c, p, at: c.lastAt, state: S.data.steps[k] || null });
+  for (const p of S.model.list) {
+    for (const c of p.sessions) for (const st of c.openSteps || []) {
+      const k = stepKey(c.id, st.text);
+      out.push({ k, text: st.text, active: st.isActive, c, p, at: c.lastAt, state: S.data.steps[k] || null, source: 'plan' });
+    }
+    /* From summaries only the newest session of each line of work counts: an older
+       summary's "not tested yet" was often done in a later session. */
+    const newest = new Map();
+    for (const c of p.sessions) { const sk = streamKey(c); if (!newest.has(sk)) newest.set(sk, c); }
+    for (const c of newest.values()) {
+      const planned = new Set((c.openSteps || []).map(st => st.text));
+      for (const text of recapOpen(c.recap)) {
+        if (planned.has(text)) continue;
+        const k = stepKey(c.id, text);
+        out.push({ k, text, active: false, c, p, at: c.lastAt, state: S.data.steps[k] || null, source: 'recap' });
+      }
+    }
   }
-  return out.sort((a, b) => b.at - a.at);
+  out.sort((a, b) => b.at - a.at);
+  S._ib = out; S._ibM = S.model; S._ibD = S.data;
+  return out;
 }
 function inboxOpenCount() {
   const cut = Date.now() - 30 * 864e5;
@@ -2891,7 +3032,7 @@ function inboxRow(it) {
   return `<li class="sx-row ${it.active ? 'active' : ''} ${closed ? 'closed' : ''}">
     <span class="sx-dot" aria-hidden="true"></span>
     <div class="sx-body">
-      <span class="sx-text">${esc(it.text)}</span>
+      <span class="sx-text">${esc(it.text)}${it.source === 'recap' ? ` <span class="src-chip" title="${esc(t('fromSummaryTip'))}">${esc(t('fromSummary'))}</span>` : ''}</span>
       <button class="sx-meta linkish" data-act="openrec" data-id="${esc(it.c.id)}">${esc(clip(titleOf(it.c), 60))} · ${esc(closed ? (closed.s === 'done' ? t('stepDoneAt', { time: ago(closed.at) }) : t('stepDroppedAt', { time: ago(closed.at) })) : waitText(it.at))}</button>
     </div>
     <div class="sx-acts">${closed

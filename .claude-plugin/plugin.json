@@ -1,6 +1,6 @@
 {
   "name": "where-i-left-off",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project, read from your own earlier sessions and git on your computer. Adds a side panel, notes for your future self, a one-click briefing and /nerede-kaldim, which opens the Nerede Kaldım desktop app: unfinished steps across projects, tags and links, recipes and a weekly story. Works in any language.",
   "author": {
     "name": "Yıldız Dikme",

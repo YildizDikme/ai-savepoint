@@ -65,7 +65,7 @@ The app lists all your Claude Code projects: pinned ones first, then the ones yo
 
 <img src="docs/images/unfinished.png" alt="Unfinished: open steps from every project grouped by project, each with how long it has waited, and Continue, Done and Drop buttons" width="100%">
 
-Every step Claude's task lists left open, from every project, in one list, with how long each has waited. **Continue** copies a message that starts from that exact step; **Done** and **Drop** close it (and can be undone).
+Every step Claude's task lists left open, from every project, in one list, with how long each has waited. It also reads Claude's own end-of-session summaries for what they say is still open (*"Safari on iPhone is not checked yet"*, *"4K henüz alınmadı"*) and lists those too, marked **from summary**; lines that only say nothing was committed are left out, since the git section shows that live. **Continue** copies a message that starts from that exact step; **Done** and **Drop** close it (and can be undone).
 
 ### 🕸️ Tags and links, and a map of them
 
@@ -124,8 +124,8 @@ flowchart LR
     A --> V["Where you left off · Unfinished · This week<br/>Recipes · Link Map · Quick switch"]
 ```
 
-1. **Reads** the end of each transcript (the files reach 80 MB, so it never reads them whole): the title, your last request, Claude's recap and the unfinished steps of its task list.
-2. **Checks the work**: which files each chat edited and which folders its commands went into, so every chat is counted in the project it actually worked on. A chat opened in one folder that worked on another project goes where the work went, and you can move a wrong one with *"This session doesn't belong to this project"*.
+1. **Reads** the end of each transcript (the files reach 80 MB, so it never loads them whole): the title, your last request, Claude's recap and the unfinished steps of its task list.
+2. **Checks the work**: which files each chat edited and which folders its commands went into, so every chat is counted in the project it actually worked on. For long sessions the app also searches the whole file with `grep` for the files Claude changed, once per file and in the background after it opens, so a session that ended with only questions still counts as the work it did earlier. A chat opened in one folder that worked on another project goes where the work went, and you can move a wrong one with *"This session doesn't belong to this project"*.
 3. **Asks git** for the branch, uncommitted files, recent commits and worktrees.
 4. **Hands Claude a short note** with the first message of a new chat, and **shows it all** in the panel and the app. Everything the two write goes to `~/.nerede-kaldim/`, which they share.
 
@@ -275,7 +275,7 @@ Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
 
 - **Yeni sohbetler kaldığın yeri zaten bilir.** İlk mesajına kısa bir not eklenir: son çalışılan oturum, Claude'un özeti, yarım kalan adımlar, kendine bıraktığın not ve git durumu. "Nerede kalmıştık?" diye sorarsın, Claude tek bir dosya açmadan cevap verir. Her sohbet projenin hafızasına kaydedilir.
 - **Kaldığın yer, bütün projelerinde.** Uygulama bütün projelerini listeler. Birini seçince kaldığın yeri, Claude'un özetini, son isteğini ve yarım kalan adımları gösterir. **Devam et**, bağladığın oturumların özetiyle birlikte kaldığın yerden devam ettiren mesajı kopyalar.
-- **Yarım işler:** bütün projelerdeki tamamlanmamış adımlar tek listede, her birinin kaç gündür beklediğiyle. **Bitti** ve **Bırak** ile kapatırsın.
+- **Yarım işler:** bütün projelerdeki tamamlanmamış adımlar tek listede, her birinin kaç gündür beklediğiyle. Claude'un oturum sonu özetlerinde "henüz denenmedi" gibi yazan yarım kalanlar da **özetten** etiketiyle eklenir. **Bitti** ve **Bırak** ile kapatırsın.
 - **Etiketler ve bağlantılar:** oturumlara etiket ekler, birbiriyle ilgili oturumları bağlarsın. Uygulama benzer işleri fark edip bağlantı **önerir**, karar sende. Ortak etiket kendiliğinden bağlantı kurmaz. **Bağlantı Haritası**'nda her oturum bir nokta, her bağlantı bir çizgi; noktaya tıklayınca oturum açılır, etikete göre filtrelenir.
 - **Tarifler:** aynı işi üç ya da daha fazla projede yaptıysan Claude bu oturumlardan bir Claude Code skill'i yazar.
 - **Bu hafta:** haftanın oturumları, projeleri, commitleri ve biten adımları; Claude'a video anlatımı ya da paylaşım için kısa bir hikâye yazdırabilirsin.
