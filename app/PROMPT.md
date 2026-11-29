@@ -13,7 +13,7 @@ Make me an artifact I can install as an app in my Mac's Dock: Where I Left Off.
 
 ### Where it collects from
 1. Claude Code sessions: `~/.claude/projects/`
-2. The memory the plugin saved: `~/.nerede-kaldim/memory/*.json`. These stay even after Claude Code deletes old sessions.
+2. The memory the plugin saved: the .json files in `~/.nerede-kaldim/memory/`. These stay even after Claude Code deletes old sessions.
 3. Git
 4. My notes and settings: `~/.nerede-kaldim/notlar.json`. This file is shared with the plugin. Under `projects[project path]` it holds `notes`, `brief` and `excluded`, plus a `pinned` list.
 

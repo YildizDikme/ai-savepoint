@@ -13,7 +13,7 @@ Mac'te Dock'a uygulama olarak kurabileceğim bir artifact yap: Nerede Kaldım.
 
 ### Bilgiyi nereden toplayacak
 1. Claude Code oturumları: `~/.claude/projects/`
-2. Modun kaydettiği hafıza: `~/.nerede-kaldim/memory/*.json`. Claude Code eski oturumları sildiğinde bile bunlar burada kalıyor.
+2. Modun kaydettiği hafıza: `~/.nerede-kaldim/memory/` klasöründeki .json dosyaları. Claude Code eski oturumları sildiğinde bile bunlar burada kalıyor.
 3. Git
 4. Notlarım ve ayarlar: `~/.nerede-kaldim/notlar.json`. Bu dosya modla ortak. İçinde `projects[proje yolu]` altında `notes`, `brief` ve `excluded` var, ayrıca bir `pinned` listesi var.
 
