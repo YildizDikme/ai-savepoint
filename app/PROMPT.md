@@ -1,23 +1,23 @@
 Set up the Where I Left Off system for the projects I work on with Claude Code. The goal: when I come back to a project after a few days, I see the answer to three questions at a glance. What was I doing last? What's unfinished? What should I do first? It has two parts, and both share the same memory.
 
-## 1. First, install the plugin
+1. First, install the plugin
 - If you can run commands on my computer, run: `claude plugin install where-i-left-off --marketplace YildizDikme/claude-memory`
 - This plugin adds a side panel to Claude Code. It adds where I left off to the first message of every new chat on its own, and it saves every chat to `~/.nerede-kaldim/memory/`.
 - If you can't run commands (in a regular chat, for example), skip this step. At the end, tell me in one sentence what to type in the Code tab.
 
-## 2. Then build the desktop app from scratch
+2. Then build the desktop app from scratch
 Make me an artifact I can install as an app in my Mac's Dock: Where I Left Off.
 - It lists every Claude Code project on my computer.
 - When I pick one, it collects and pulls together where I really left off in that project.
 - It never changes any of my files. The only place it writes is `~/.nerede-kaldim/`.
 
-### Where it collects from
+Where it collects from:
 1. Claude Code sessions: `~/.claude/projects/`
 2. The memory the plugin saved: the .json files in `~/.nerede-kaldim/memory/`. These stay even after Claude Code deletes old sessions.
 3. Git
 4. My notes and settings: `~/.nerede-kaldim/notlar.json`. This file is shared with the plugin. Under `projects[project path]` it holds `notes`, `brief` and `excluded`, plus a `pinned` list.
 
-### Technical (follow these)
+Technical (follow these):
 - Permission:
   - Once installed as an app, it asks for full access to the computer, to read files and run commands.
   - It asks when I press "Start", not as soon as the page opens.
@@ -65,7 +65,7 @@ Make me an artifact I can install as an app in my Mac's Dock: Where I Left Off.
   - No made-up information.
   - It runs only when I press it, and it keeps the result.
 
-### Screens
+Screens:
 - Left:
   - A search box and the project list.
   - The list order: first the projects I pinned (☆), then the ones I worked on most in the last 30 days, then the rest.
@@ -83,7 +83,7 @@ Make me an artifact I can install as an app in my Mac's Dock: Where I Left Off.
   7. Last 14 days: two rows of dots. One for days with Claude work, one for days with a commit.
   8. Earlier sessions, and sessions that worked in another folder.
 
-### Design and language
+Design and language:
 - It should feel like a real Mac app, not a website: hidden title bar, calm and readable. The eye goes to the "Where you left off" card first.
 - Light and dark themes, one accent color, aligned numbers.
 - Design the loading, empty and error states separately. On an error, say what went wrong and what I should do.
@@ -95,7 +95,7 @@ Make me an artifact I can install as an app in my Mac's Dock: Where I Left Off.
   - There is a language picker at the top right.
   - Time phrases like "3 days ago" and dates are in that language's own format.
 
-## 3. When you're done
+3. When you're done
 Publish the app as an artifact. Then tell me briefly what to do:
 1. Click the app's name and choose "Install as app".
 2. Open it from the Dock and press "Start".
