@@ -282,3 +282,14 @@ test('a chat still in its spare folder gets no note, and a snapshot read for ano
   // The stored snapshot was read for /Users/me/other: it is not passed off as this folder's.
   expect(seen[1]?.some(c => c.includes('Project: my-app (/Users/me/my-app)')) ?? false).toBe(false)
 })
+
+test('a chat that only asked something is left out of the other sessions and the workstreams', async () => {
+  const asked = {
+    ...SNAP.sessions[0]!, id: 'q', title: 'Nerede kalmıştık?', lastAt: NOW - 60_000, branch: 'test-normal', worktree: null,
+    recap: null, lastReply: 'Dosyalara bakmadan…', openSteps: [], insideWork: false, lastPrompt: 'nerede kalmıştık?',
+  }
+  const note = memoryNote({ ...SNAP, sessions: [asked, ...SNAP.sessions] }, NOW) ?? ''
+  expect(note).toContain('Last working session: "Windows ses kaydı"')
+  expect(note.includes('"Nerede kalmıştık?"')).toBe(false)
+  expect(workstreams([asked, ...SNAP.sessions]).find(w => w.label === 'test-normal')?.last.title).toBe('Windows ses kaydı')
+})

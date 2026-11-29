@@ -33,15 +33,24 @@ export function commitGapDays(s: Snapshot): number {
   return gap >= 2 ? gap : 0
 }
 
+/**
+ * Whether a session did work worth remembering: it changed files here, or
+ * Claude wrapped it up with a recap, or it left steps open. A chat that only
+ * asked something ("where did we leave off?") did not.
+ */
+export const didWork = (c: SessionCard): boolean => c.insideWork || Boolean(c.recap) || c.openSteps.length > 0
+
 export type Workstream = { label: string; count: number; last: SessionCard }
 
 /**
  * The project's lines of work, grouped by what the sessions themselves recorded:
- * the worktree they ran in, else the git branch they were on. No guessing from titles.
+ * the worktree they ran in, else the git branch they were on. No guessing from
+ * titles, and chats that did no work do not count.
  */
 export function workstreams(sessions: readonly SessionCard[]): Workstream[] {
   const groups = new Map<string, Workstream>()
   for (const c of sessions) {
+    if (!didWork(c)) continue
     const label = c.worktree ? `worktree ${c.worktree}` : c.branch
     if (!label) continue
     const g = groups.get(label)
@@ -185,7 +194,7 @@ export function memoryNote(s: Snapshot, now: number): string | null {
     if (last.lastPrompt) out.push(`The user's last request in it: "${cut(last.lastPrompt, 300)}"`)
     if (last.openSteps.length > 0) out.push(`Steps left unfinished:\n${last.openSteps.map(x => `- ${x.text}`).join('\n')}`)
   }
-  const others = s.sessions.filter(c => c !== last && (c.recap || c.lastPrompt)).slice(0, 3)
+  const others = s.sessions.filter(c => c !== last && didWork(c) && (c.recap || c.lastPrompt)).slice(0, 3)
   if (others.length > 0) {
     out.push(`Other recent sessions here:\n${others.map(c => `- "${c.title}" (${en(c.lastAt)}): ${cut(c.recap ?? `"${c.lastPrompt}"`, 180)}`).join('\n')}`)
   }
