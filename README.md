@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://cdn.simpleicons.org/claude/D97757" height="52" alt="Claude">&nbsp;&nbsp;<img src="docs/images/handoff-arrows.svg" height="52" alt="and">&nbsp;&nbsp;<img src="docs/images/codex-mark.svg" height="52" alt="Codex">
+<img src="https://cdn.simpleicons.org/claude/D97757" height="52" alt="Claude">&nbsp;&nbsp;<img src="docs/images/handoff-arrows.svg" height="52" alt="and">&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/codex-logo-light.png"><img src="docs/images/codex-logo-dark.png" height="52" alt="Codex"></picture>
 
 # AI Savepoint
 
