@@ -1,12 +1,17 @@
 {
   "name": "yildizdikme",
-  "owner": { "name": "Yıldız Dikme", "url": "https://github.com/YildizDikme" },
-  "metadata": { "description": "Yıldız Dikme's plugins for Claude Code." },
+  "owner": {
+    "name": "Yıldız Dikme",
+    "url": "https://github.com/YildizDikme"
+  },
+  "metadata": {
+    "description": "Yıldız Dikme's plugins for Claude Code."
+  },
   "plugins": [
     {
       "name": "where-i-left-off",
       "source": "./",
-      "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project."
+      "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project. With a Mac app that reads your Codex chats too and hands them to Claude."
     }
   ]
 }

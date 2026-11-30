@@ -1,4 +1,4 @@
-# Installing Where I Left Off (claude-memory): instructions for Claude
+# Installing AI Savepoint (the where-i-left-off plugin): instructions for Claude
 
 You are Claude, and someone gave you this repository and asked you to install it. Follow these steps in order. Say what each step does in one short line, in the person's language (whatever it is: answer in the language they wrote to you in). Do nothing that is not listed here without asking first.
 
@@ -9,10 +9,10 @@ This needs Claude Code: the **Code** tab of the Claude desktop app, or `claude` 
 ## 1. Install the plugin
 
 ```bash
-claude plugin install where-i-left-off --marketplace YildizDikme/claude-memory
+claude plugin install where-i-left-off --marketplace YildizDikme/ai-savepoint
 ```
 
-This adds the marketplace and installs the plugin for the user (every project). If `claude` is not found, or the command fails, give the person the clicks instead: in the Claude desktop app, **+** next to the message box → **Plugins** → **Add marketplace** → `YildizDikme/claude-memory` → **Add plugin**.
+This adds the marketplace and installs the plugin for the user (every project). If `claude` is not found, or the command fails, give the person the clicks instead: in the Claude desktop app, **+** next to the message box → **Plugins** → **Add marketplace** → `YildizDikme/ai-savepoint` → **Add plugin**.
 
 Check it with `claude plugin list`: `where-i-left-off` should be listed and enabled.
 
@@ -44,11 +44,11 @@ Tell them, briefly: how many projects it found and the top few by name (the last
 
 ## 4. Offer the desktop app (optional)
 
-Ask whether they also want **Nerede Kaldım**, the desktop app: where they left off in every project, unfinished steps across projects, tags and links with a map, recipes from repeated work and a weekly story, in their Dock. If yes and you have the `Artifact` tool, follow `skills/install-app/SKILL.md` from this repository now (in a later chat they can also run `/where-i-left-off:install-app`). Without the Artifact tool, tell them to run `/where-i-left-off:install-app` in the Code tab of the Claude desktop app.
+Ask whether they also want **Nerede Kaldım**, the desktop app: where they left off in every project, unfinished steps across projects, their Codex chats with a button that hands one over to Claude, tags and links with a map, recipes from repeated work and a weekly story, in their Dock. The app runs on macOS only; on another system, say so and skip this step. If yes and you have the `Artifact` tool, follow `skills/install-app/SKILL.md` from this repository now (in a later chat they can also run `/where-i-left-off:install-app`). Without the Artifact tool, tell them to run `/where-i-left-off:install-app` in the Code tab of the Claude desktop app.
 
 ## Privacy, in one line for them
 
-Everything is read on their computer. Nothing is sent anywhere, except that the note about where they left off goes to Claude inside their own chat, and the app's briefing, recipes and weekly story send a short summary to Claude only when they press those buttons.
+Everything is read on their computer, Codex's chats included (read only). Nothing is sent anywhere, except that the note about where they left off goes to Claude inside their own chat, and the app's briefing, recipes, weekly story and Hand off to Claude send a short summary to Claude only when they press those buttons.
 
 ## Uninstall
 

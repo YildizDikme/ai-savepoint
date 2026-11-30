@@ -274,6 +274,47 @@ h2, h3 { text-wrap: balance; }
 .pane-head h2 { margin: 0; font: 650 22px/1.25 var(--font-display); letter-spacing: -0.01em; }
 .pane-head .hint { max-width: 62ch; }
 .fbar { display: flex; flex-wrap: wrap; gap: 6px; }
+/* ---------- Codex ---------- */
+.cxbtn { margin: 0 12px 10px; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); text-align: left; box-shadow: var(--shadow); }
+.cxbtn[hidden] { display: none; }
+.cxbtn:hover { border-color: var(--accent-line); }
+.cxbtn[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+.cxbtn .cx-ico { width: 34px; height: 34px; border-radius: 9px; background: #151514; color: #f4f3ee; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+:root[data-theme="dark"] .cxbtn .cx-ico { background: #f4f3ee; color: #151514; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cxbtn .cx-ico { background: #f4f3ee; color: #151514; } }
+.cxbtn .cx-ico .i { width: 19px; height: 19px; }
+.cxbtn .cx-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cxbtn .cx-txt b { font: 650 15px/1.2 var(--font-display); }
+.cxbtn .cx-txt .sub { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-headrow { display: flex; align-items: center; gap: 10px; }
+.cx-headrow .grow { flex: 1; }
+.cx-lead .eyebrow .i { width: 14px; height: 14px; }
+.cx-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.cx-top h3 { margin: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.cx-top .muted { font-size: 12px; }
+.cx-cards { display: flex; flex-direction: column; gap: 14px; }
+.cx-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.cx-reply { font-size: 13.5px; line-height: 1.55; max-height: 15em; overflow: auto; overflow-wrap: anywhere; padding-right: 4px; }
+.cx-reply p { margin: 0 0 6px; }
+.cx-reply ul, .cx-reply ol { margin: 0 0 6px; padding-left: 20px; }
+.cx-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.cx-files li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.cx-files .fk { width: 10px; flex: none; color: var(--fg-3); font-family: var(--mono); font-size: 12px; text-align: center; }
+.cx-files .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
+.cx-list { list-style: none; margin: 0; padding: 0; }
+.cx-row { border-top: 1px solid var(--line); }
+.cx-row:first-child { border-top: 0; }
+.cx-rowbtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: transparent; text-align: left; border-radius: var(--r); }
+.cx-rowbtn:hover { background: var(--sel); }
+.cx-rowbtn .sx-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--fg-3); flex: none; box-sizing: border-box; }
+.cx-rowbtn .sx-dot.on { border-color: var(--warn); background: radial-gradient(circle, var(--warn) 0 2.5px, transparent 3px); }
+.cx-rn { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-row.open .cx-rn { white-space: normal; }
+.cx-rt { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; flex: none; }
+.cx-rowbody { padding: 2px 16px 16px 34px; display: flex; flex-direction: column; gap: 12px; }
+.cx-gname { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg-2); }
+.cx-dirty { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--warn); }
+.cx-hidden .linkish { color: var(--accent); font-weight: 560; }
 .pane-empty { padding: 56px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--fg-3); text-align: center; }
 .pane-empty .i { width: 26px; height: 26px; }
 .pane-empty p { margin: 0; }
@@ -534,6 +575,149 @@ while IFS= read -r d; do
   [ -d "$d" ] || continue
   n=$(git -C "$d" log --all --since="$S" --until="$E" --format=%h 2>/dev/null | wc -l | tr -d ' ')
   printf '%s\t%s\n' "$d" "$n"
+done
+</script>
+
+<!-- Codex chats, read only. The list of chats is read from a copy made in a temporary folder
+     inside ~/.nerede-kaldim (deleted right after), so Codex's own files are never opened for
+     writing, not even their lock files. The large history file is opened "immutable": no locks,
+     nothing written. -->
+<script type="text/plain" id="sh-codex">
+C="${CODEX_HOME:-$H/.codex}"
+pick() {
+  best=''; bn=-1
+  for f in "$C"/$1_*.sqlite; do
+    [ -f "$f" ] || continue
+    n=${f##*_}; n=${n%.sqlite}
+    case "$n" in ''|*[!0-9]*) continue ;; esac
+    if [ "$n" -gt "$bn" ]; then bn=$n; best=$f; fi
+  done
+  printf '%s' "$best"
+}
+S=$(pick state); T=$(pick thread_history)
+command -v sqlite3 >/dev/null 2>&1 || { S=''; T=''; }
+rollouts() {
+  if [ -d "$C/sessions" ]; then
+    echo '@@ROLLOUTS'
+    find "$C/sessions" -type f -name 'rollout-*.jsonl' -exec stat -f '%m %N' {} + 2>/dev/null | sort -rn | head -n 150
+    echo '@@END'
+  else
+    echo '@@NONE'
+  fi
+  exit 0
+}
+[ -n "$S" ] || rollouts
+mkdir -p "$H/.nerede-kaldim" || exit 3
+W=$(mktemp -d "$H/.nerede-kaldim/.codex-okuma.XXXXXX") || exit 3
+trap 'rm -rf "$W"' EXIT
+cp "$S" "$W/s.sqlite" || exit 4
+if [ -f "$S-wal" ]; then cp "$S-wal" "$W/s.sqlite-wal"; fi
+if ! sqlite3 -json "$W/s.sqlite" "select t.id, t.name, substr(t.title, 1, 3000) title, t.rollout_path rp, t.cwd, t.git_branch branch, t.created_at_ms created, t.updated_at_ms updated, t.archived, t.model, p.name project, (select r.path from project_roots r where r.project_id = t.project_id order by r.position limit 1) proot from threads t left join projects p on p.id = t.project_id where t.source not like '%subagent%' and ifnull(t.thread_source, '') not in ('guardian_review', 'subagent') order by t.updated_at_ms desc limit 400;" > "$W/t.json" 2> "$W/t.err"; then
+  echo '@@THREADSERR'; head -c 300 "$W/t.err"; echo
+  rollouts
+fi
+echo '@@THREADS'
+cat "$W/t.json"
+[ -n "$T" ] || { echo '@@END'; exit 0; }
+U="file:$(printf '%s' "$T" | sed 's/%/%25/g; s/ /%20/g; s/?/%3f/g; s/#/%23/g')?immutable=1"
+echo '@@TURNS'
+sqlite3 -json "$U" "select thread_id id, count(*) turns, max(coalesce(completed_at, started_at)) at, (select x.status from thread_turns x where x.thread_id = t.thread_id order by x.rollout_ordinal desc limit 1) last from thread_turns t group by thread_id;"
+echo '@@REPLY'
+sqlite3 -json "$U" "select i.thread_id id, i.created_at_ms at, substr(json_extract(i.item_json, '\$.text'), 1, 4000) text from thread_items i join (select thread_id, max(rollout_ordinal) o from thread_items where item_type = 'agentMessage' and ifnull(json_extract(item_json, '\$.phase'), 'final_answer') = 'final_answer' and json_extract(item_json, '\$.text') not like '<EXTERNAL SESSION IMPORTED>%' group by thread_id) m on m.thread_id = i.thread_id and m.o = i.rollout_ordinal;"
+echo '@@ASK'
+sqlite3 -json "$U" "select i.thread_id id, i.created_at_ms at, i.rollout_ordinal o, (select group_concat(substr(json_extract(c.value, '\$.text'), 1, 12000), char(10)) from json_each(i.item_json, '\$.content') c where json_extract(c.value, '\$.type') = 'text') text from thread_items i join (select thread_id, max(rollout_ordinal) o from thread_items where item_type = 'userMessage' group by thread_id) m on m.thread_id = i.thread_id and m.o = i.rollout_ordinal;"
+echo '@@FILES'
+sqlite3 -json "$U" "select i.thread_id id, json_extract(c.value, '\$.path') path, json_extract(c.value, '\$.kind.type') kind, max(i.created_at_ms) at, count(*) n from thread_items i, json_each(i.item_json, '\$.changes') c where i.item_type = 'fileChange' group by 1, 2 order by at desc;"
+echo '@@IMPORTED'
+sqlite3 -json "$U" "select thread_id id, max(rollout_ordinal) o from thread_items where item_type = 'agentMessage' and json_extract(item_json, '\$.text') like '<EXTERNAL SESSION IMPORTED>%' group by thread_id;"
+echo '@@END'
+</script>
+
+<!-- Opens one Codex chat ($U is codex://threads/<id>). Codex drops a link that arrives while it
+     is still starting and shows an empty new chat instead, so when Codex is closed it is opened
+     first and the link is sent once its first page is drawn. Its own log (read only) says when;
+     without that line it gets 8 seconds after the process appears, and the link goes twice. -->
+<script type="text/plain" id="sh-codex-open">
+B=com.openai.codex
+cpid() { lsappinfo info -only pid -app "$B" 2>/dev/null | sed -n 's/.*=\([0-9][0-9]*\).*/\1/p'; }
+if [ -n "$(cpid)" ]; then open "$U"; exit $?; fi
+open -b "$B" || exit $?
+LOGS="$H/Library/Logs/com.openai.codex"
+i=0; seen=0; ready=0
+while [ $i -lt 60 ]; do
+  sleep 0.4; i=$((i + 1))
+  P=$(cpid)
+  [ -n "$P" ] || continue
+  seen=$((seen + 1))
+  L=$(find "$LOGS" -name "*-$P-t0-*.log" -mmin -5 2>/dev/null | head -n 1)
+  if [ -n "$L" ] && grep -q 'ownerRoutePath=' "$L" 2>/dev/null; then ready=1; break; fi
+  [ $seen -ge 20 ] && break
+done
+sleep 1
+open "$U" || exit $?
+if [ $ready = 0 ]; then sleep 3; open "$U"; fi
+echo "@@READY $ready"
+</script>
+
+<!-- One Codex chat in full, for the handoff note: every request, and each turn's last reply.
+     $I is checked to be a plain id before it gets here. Read "immutable", like sh-codex. -->
+<script type="text/plain" id="sh-codex-thread">
+C="$H/.codex"
+best=''; bn=-1
+for f in "$C"/thread_history_*.sqlite; do
+  [ -f "$f" ] || continue
+  n=${f##*_}; n=${n%.sqlite}
+  case "$n" in ''|*[!0-9]*) continue ;; esac
+  if [ "$n" -gt "$bn" ]; then bn=$n; best=$f; fi
+done
+[ -n "$best" ] || { echo '@@NONE'; exit 0; }
+U="file:$(printf '%s' "$best" | sed 's/%/%25/g; s/ /%20/g; s/?/%3f/g; s/#/%23/g')?immutable=1"
+echo '@@ASKS'
+sqlite3 -json "$U" "select i.rollout_ordinal o, i.created_at_ms at, (select group_concat(substr(json_extract(c.value, '\$.text'), 1, 12000), char(10)) from json_each(i.item_json, '\$.content') c where json_extract(c.value, '\$.type') = 'text') text from thread_items i where i.thread_id = '$I' and i.item_type = 'userMessage' order by i.rollout_ordinal;"
+echo '@@REPLIES'
+sqlite3 -json "$U" "select i.rollout_ordinal o, i.created_at_ms at, substr(json_extract(i.item_json, '\$.text'), 1, 6000) text from thread_items i join (select turn_id, max(rollout_ordinal) mo from thread_items where thread_id = '$I' and item_type = 'agentMessage' and ifnull(json_extract(item_json, '\$.phase'), 'final_answer') = 'final_answer' group by turn_id) m on m.turn_id = i.turn_id and m.mo = i.rollout_ordinal where i.thread_id = '$I' order by i.rollout_ordinal;"
+echo '@@END'
+</script>
+
+<!-- A new Claude Code session in $F with $Q (an encoded claude://code/new link) typed in. -->
+<script type="text/plain" id="sh-claude-new">
+[ -d "$F" ] || { echo '@@NOFOLDER'; exit 0; }
+open "$Q"
+</script>
+
+<!-- Codex's own log of a chat (rollout-*.jsonl), for computers without its database (the
+     Codex CLI) or chats the database doesn't hold. One pass per file, paths on stdin; lines
+     too long to be a message (pasted images, tool output) are skipped. -->
+<script type="text/plain" id="sh-codex-rollout">
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  printf '@@F\t%s\t%s\n' "$(stat -f %m "$f")" "$f"
+  awk '
+    NR == 1 { if (length($0) < 500000) { print "@@META"; print }; next }
+    { s = $0; while (match(s, /\*\*\* (Add|Update|Delete) File: [^\\"]+/)) { pc[substr(s, RSTART + 4, RLENGTH - 4)]++; s = substr(s, RSTART + RLENGTH) } }
+    length($0) > 300000 { next }
+    /"role":"user"/ && /"type":"message"/ { nu++; u[nu] = $0; next }
+    /"role":"assistant"/ && /"type":"message"/ { na++; a[na] = $0; delete a[na - 3]; next }
+    /"type":"(task_started|task_complete|turn_aborted)"/ { nt++; tk[nt] = $0 }
+    END {
+      print "@@USER"; for (i = (nu > 60 ? nu - 59 : 1); i <= nu; i++) print u[i]
+      print "@@TASK"; for (i = (nt > 150 ? nt - 149 : 1); i <= nt; i++) print tk[i]
+      print "@@ASSIST"; for (i = (na > 2 ? na - 2 : 1); i <= na; i++) print a[i]
+      print "@@PATCH"; for (k in pc) print pc[k] "\t" k
+    }' "$f"
+done
+</script>
+
+<script type="text/plain" id="sh-codex-git">
+while IFS= read -r d; do
+  [ -n "$d" ] || continue
+  if [ -d "$d" ] && git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    n=$(git --no-optional-locks -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+    b=$(git -C "$d" branch --show-current 2>/dev/null)
+    printf '%s\t1\t%s\t%s\n' "$d" "$n" "$b"
+  else
+    printf '%s\t0\t0\t\n' "$d"
+  fi
 done
 </script>
 
@@ -1016,6 +1200,199 @@ var Core = (function () {
     (r.stdout || '').split('\n').forEach(function (l) { var f = l.split('\t'); if (f[0]) out[f[0]] = +f[1] || 0; });
     return out;
   }
+  /* ---- Codex (read only; see sh-codex) ---- */
+  function sections(out) {
+    var res = {}, cur = null, buf = [];
+    String(out || '').split('\n').forEach(function (l) {
+      var m = /^@@([A-Z]+)$/.exec(l);
+      if (m) { if (cur) res[cur] = buf.join('\n'); cur = m[1]; buf = []; }
+      else if (cur) buf.push(l);
+    });
+    if (cur) res[cur] = buf.join('\n');
+    return res;
+  }
+  function jsonRows(s) {
+    s = String(s || '').trim(); if (!s) return [];
+    try { var v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch (e) { return null; }
+  }
+  /* ---- Codex's own log files (rollout-*.jsonl), read by sh-codex-rollout ---- */
+  var rolloutDetail = {};
+  function parseRollouts(out) {
+    var res = [], cur = null, sec = null;
+    String(out || '').split('\n').forEach(function (l) {
+      if (l.indexOf('@@F\t') === 0) {
+        var f = l.split('\t');
+        cur = { mtime: (+f[1] || 0) * 1000, path: f.slice(2).join('\t'), meta: null, user: [], task: [], assist: [], patch: [] };
+        res.push(cur); sec = null; return;
+      }
+      if (!cur) return;
+      var m = /^@@(META|USER|TASK|ASSIST|PATCH)$/.exec(l);
+      if (m) { sec = m[1]; return; }
+      if (!sec || !l) return;
+      if (sec === 'PATCH') {
+        var t = l.split('\t'), mm = /^(Add|Update|Delete) File: (.+)$/.exec(t[1] || '');
+        if (mm) cur.patch.push({ n: +t[0] || 1, kind: mm[1] === 'Add' ? 'add' : mm[1] === 'Delete' ? 'delete' : 'update', path: mm[2].trim() });
+        return;
+      }
+      var o; try { o = JSON.parse(l); } catch (e) { return; }
+      if (sec === 'META') cur.meta = o.payload || o; else cur[sec.toLowerCase()].push(o);
+    });
+    return res;
+  }
+  /* Messages Codex adds on the person's behalf (instructions, environment) are not requests. */
+  var CTX_MSG = /^\s*(# AGENTS\.md instructions|<environment_context>|<user_instructions>|<user_shell_command>|<turn_aborted>)/;
+  function msgText(p) {
+    return (p.content || []).filter(function (c) { return c && typeof c.text === 'string' && /^(input_text|output_text|text)$/.test(c.type); })
+      .map(function (c) { return c.text; }).join('\n');
+  }
+  function fromRollout(r) {
+    var asks = [], replies = [], status = '', turns = 0, turnAt = 0, n = 0;
+    r.user.forEach(function (o) {
+      var p = o.payload || o; if (p.type !== 'message' || p.role !== 'user') return;
+      var tx = msgText(p); if (!tx.trim() || CTX_MSG.test(tx)) return;
+      if (!tx.replace(/<([a-z][a-z0-9]*[-_][\w-]*)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim()) return;
+      asks.push({ o: n++, at: Date.parse(o.timestamp) || 0, text: tx.slice(0, 12000) });
+    });
+    r.task.forEach(function (o) {
+      var p = o.payload || o, at = Date.parse(o.timestamp) || 0;
+      if (p.type === 'task_started') { turns++; status = 'inProgress'; turnAt = at; }
+      else if (p.type === 'task_complete') {
+        status = 'completed'; turnAt = at;
+        if (p.last_agent_message) replies.push({ o: n++, at: at, text: String(p.last_agent_message).slice(0, 6000) });
+      } else if (p.type === 'turn_aborted') { status = 'interrupted'; turnAt = at; }
+    });
+    var reply = replies.length ? replies[replies.length - 1] : null;
+    var last = r.assist.length ? r.assist[r.assist.length - 1] : null;
+    if (last) {
+      var lt = msgText(last.payload || last), la = Date.parse(last.timestamp) || 0;
+      if (lt && (!reply || la > reply.at)) reply = { at: la, text: lt.slice(0, 6000) };
+    }
+    var files = r.patch.slice().sort(function (a, b) { return b.n - a.n; }).slice(0, 40).map(function (f) { return { path: f.path, kind: f.kind, at: 0, n: f.n }; });
+    return { asks: asks, replies: replies, status: status, turns: turns || asks.length, turnAt: turnAt, reply: reply, files: files };
+  }
+  function applyRollout(t, x) {
+    if (x.turns) t.turns = x.turns;
+    if (x.status) { t.status = x.status; t.turnAt = x.turnAt; }
+    var la = x.asks[x.asks.length - 1];
+    if (la) { t.ask = la.text; t.askAt = la.at; t.askO = la.o; }
+    if (x.reply) { t.reply = x.reply.text; t.replyAt = x.reply.at; }
+    if (x.files.length && !t.files.length) t.files = x.files;
+    if (!t.title && x.asks[0]) t.title = x.asks[0].text.slice(0, 3000);
+    rolloutDetail[t.id] = { asks: x.asks, replies: x.replies };
+  }
+  async function readRollouts(paths) {
+    if (!paths.length) return [];
+    var r = await run(SH.codexRollout, paths.join('\n') + '\n', 180000);
+    return parseRollouts(r.stdout);
+  }
+  var ROLLOUT_ID = /-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+  async function codexFromRollouts(listing, err) {
+    var files = String(listing || '').split('\n').map(function (l) {
+      var i = l.indexOf(' '); return i > 0 ? { mtime: (+l.slice(0, i) || 0) * 1000, path: l.slice(i + 1) } : null;
+    }).filter(Boolean);
+    if (!files.length) {
+      if (err) throw new Error('CODEX_READ: ' + err);
+      return { state: 'none', threads: [] };
+    }
+    var rs = await readRollouts(files.map(function (f) { return f.path; }));
+    var list = [], seen = {};
+    rs.forEach(function (x) {
+      var m = x.meta || {};
+      if (m.source && typeof m.source === 'object' && m.source.subagent) return;
+      if (m.thread_source === 'guardian_review' || m.thread_source === 'subagent') return;
+      var id = String(m.id || (ROLLOUT_ID.exec(x.path) || [])[1] || '');
+      if (!id || seen[id]) return; seen[id] = 1;
+      var y = fromRollout(x);
+      if (!y.asks.length && !y.reply) return;
+      var t = {
+        id: id, name: '', title: '', rp: x.path, cwd: String(m.cwd || ''), branch: String((m.git && m.git.branch) || ''),
+        created: Date.parse(m.timestamp) || 0, updated: x.mtime, archived: false, model: '', project: '', proot: '',
+        turns: 0, status: '', turnAt: 0, ask: '', askAt: 0, askO: -1, reply: '', replyAt: 0, files: [], imported: false, importO: -1, continued: true, log: true
+      };
+      applyRollout(t, y);
+      list.push(t);
+    });
+    list.sort(function (a, b) { return b.updated - a.updated; });
+    return { state: 'ok', threads: list, history: false, complete: true, at: Date.now(), source: 'log' };
+  }
+  async function codex() {
+    var r = await run(SH.codex, null, 90000);
+    var sec = sections(r.stdout);
+    if ('ROLLOUTS' in sec) return codexFromRollouts(sec.ROLLOUTS, String(sec.THREADSERR || '').trim());
+    if ('NONE' in sec) return { state: 'none', threads: [] };
+    var rows = jsonRows(sec.THREADS);
+    if (!('THREADS' in sec) || rows === null) {
+      throw new Error('CODEX_READ: ' + (String(r.stderr || '').trim().split('\n')[0] || 'no output'));
+    }
+    var by = {}, list = [];
+    rows.forEach(function (x) {
+      if (!x || typeof x.id !== 'string' || by[x.id]) return;
+      var t = {
+        id: x.id, name: String(x.name || ''), title: String(x.title || ''), rp: String(x.rp || ''), cwd: String(x.cwd || ''),
+        branch: String(x.branch || ''), created: +x.created || 0, updated: +x.updated || 0,
+        archived: !!+x.archived, model: String(x.model || ''), project: String(x.project || ''), proot: String(x.proot || ''),
+        turns: 0, status: '', turnAt: 0, ask: '', askAt: 0, askO: -1, reply: '', replyAt: 0, files: [], imported: false, importO: -1
+      };
+      by[t.id] = t; list.push(t);
+    });
+    function each(name, fn) { var v = jsonRows(sec[name]) || []; v.forEach(function (x) { if (x && by[x.id]) fn(by[x.id], x); }); }
+    each('TURNS', function (t, x) { t.turns = +x.turns || 0; t.status = String(x.last || ''); t.turnAt = (+x.at || 0) * 1000; });
+    each('REPLY', function (t, x) { t.reply = String(x.text || ''); t.replyAt = +x.at || 0; });
+    each('ASK', function (t, x) { t.ask = String(x.text || ''); t.askAt = +x.at || 0; t.askO = +x.o; });
+    each('FILES', function (t, x) { if (x.path && t.files.length < 40) t.files.push({ path: String(x.path), kind: String(x.kind || ''), at: +x.at || 0, n: +x.n || 1 }); });
+    each('IMPORTED', function (t, x) { t.imported = true; t.importO = +x.o; });
+    list.forEach(function (t) { t.continued = !t.imported || t.askO > t.importO; });
+    /* Chats the database keeps no history for (the Codex CLI writes only its log files): read
+       the log file itself while it is still there. */
+    var need = list.filter(function (t) { return !t.turns && t.rp; }).slice(0, 150);
+    if (need.length) {
+      try {
+        var byPath = {};
+        (await readRollouts(need.map(function (t) { return t.rp; }))).forEach(function (x) { byPath[x.path] = x; });
+        need.forEach(function (t) { var x = byPath[t.rp]; if (x) applyRollout(t, fromRollout(x)); });
+      } catch (e) {}
+    }
+    return { state: 'ok', threads: list, history: 'TURNS' in sec, complete: 'END' in sec, at: Date.now() };
+  }
+  async function codexGit(dirs) {
+    var out = {};
+    if (!dirs.length) return out;
+    var r = await run(SH.codexGit, dirs.join('\n') + '\n', 120000);
+    (r.stdout || '').split('\n').forEach(function (l) {
+      var f = l.split('\t'); if (!f[0]) return;
+      out[f[0]] = { git: f[1] === '1', dirty: +f[2] || 0, branch: f[3] || '' };
+    });
+    return out;
+  }
+  var CODEX_ID = /^[A-Za-z0-9_-]{6,80}$/;
+  async function codexThread(id) {
+    if (rolloutDetail[id]) return rolloutDetail[id];
+    if (!CODEX_ID.test(id)) throw new Error('bad id');
+    var r = await run('I=' + shq(id) + '\n' + SH.codexThread, null, 60000);
+    var sec = sections(r.stdout);
+    if ('NONE' in sec || !('ASKS' in sec)) return null;
+    return { asks: jsonRows(sec.ASKS) || [], replies: jsonRows(sec.REPLIES) || [] };
+  }
+  /* claude://code/new?folder=…&q=… is the Claude app's own link for a new Claude Code session
+     in a folder with a prompt typed in (it keeps at most 14336 characters of the prompt). */
+  async function openClaudeCode(folder, prompt) {
+    var link = 'claude://code/new?folder=' + encodeURIComponent(folder) + (prompt ? '&q=' + encodeURIComponent(prompt) : '');
+    var r = await run('F=' + shq(folder) + '\nQ=' + shq(link) + '\n' + SH.claudeNew, null, 20000);
+    if (/@@NOFOLDER/.test(r.stdout || '')) return false;
+    var code = r && (r.exitCode != null ? r.exitCode : r.code);
+    if (code) throw new Error(String(r.stderr || '').trim() || 'open: ' + code);
+    return true;
+  }
+  /* codex://threads/<id> is the link the Codex app itself uses for a chat. */
+  async function openCodex(id) {
+    if (id && !/^[A-Za-z0-9_-]{6,80}$/.test(id)) throw new Error('bad id');
+    var r = id
+      ? await run('U=' + shq('codex://threads/' + id) + '\n' + SH.codexOpen, null, 60000)
+      : await run('open -b com.openai.codex', null, 20000);
+    var code = r && (r.exitCode != null ? r.exitCode : r.code);
+    if (code) throw new Error(String(r.stderr || '').trim() || 'open: ' + code);
+  }
+
   /* Tags and links live in their own file, so the mod's notlar.json is never touched by them. */
   function relBlank() { return { version: 1, tags: [], records: {}, links: [], dismissed: [] }; }
   async function readRel() {
@@ -1051,6 +1428,7 @@ var Core = (function () {
     scan: scan, build: build, deepScan: deepScan, gitDetail: gitDetail, readNotes: readNotes, changeNotes: changeNotes, entry: entry,
     readRel: readRel, changeRel: changeRel, relBlank: relBlank,
     readStore: readStore, changeStore: changeStore, storeBlank: storeBlank, weekCommits: weekCommits,
+    codex: codex, codexGit: codexGit, openCodex: openCodex, codexThread: codexThread, openClaudeCode: openClaudeCode,
     writeText: function (name, text) { return writeFile(name, text); },
     reveal: function (name) { var full = BASE + '/' + name; return retry(function () { return D.shell.showItemInFolder(full); }); },
     base: function () { return BASE; },
@@ -1150,7 +1528,8 @@ const TR = {
   installFailed: 'Yükleme tamamlanamadı. Tekrar dene ya da adına tıklayıp Install as app seç.',
   welcomeTitle: 'Nerede kaldığını birlikte bulalım',
   welcomeBody: 'Nerede Kaldım her projede en son ne yaptığını, neyin yarım kaldığını ve ilk ne yapman gerektiğini tek bakışta gösterir.',
-  reads1: 'Claude Code oturumları', reads2: 'Modun hafızası ve notların', reads3: 'Projelerinin git durumu',
+  reads1: 'Claude Code oturumları', reads2: 'Modun hafızası ve notların', reads3: 'Projelerinin git durumu', reads4: 'Codex sohbetlerin (varsa, yalnızca okunur)',
+  macOnlyTitle: 'Şimdilik yalnızca macOS', macOnlyBody: "Nerede Kaldım şu an yalnızca Mac'te çalışıyor: oturumlarını okumak için macOS'un kendi araçlarını kullanıyor. Bu bilgisayarda ({os}) hiçbir şeyi okumadan ve değiştirmeden burada duruyor.",
   writesOnly: 'Hiçbir dosyanı değiştirmez. Yazdığı tek yer {path}.',
   welcomeAsk: "Başla'ya basınca dosyaları okuyup komut çalıştırabilmek için tam erişim isteyecek.",
   start: 'Başla',
@@ -1182,6 +1561,46 @@ const TR = {
   translateFailed: 'Çeviri yapılamadı, arayüz İngilizce gösteriliyor.',
   menuView: 'Görünüm', menuRefresh: 'Yenile', menuSearch: 'Proje ara', menuNote: 'Not yaz', menuMap: 'Bağlantı Haritası',
   navLabel: 'Görünümler',
+  codexTitle: 'Codex',
+  codexChats: { one: '{n} sohbet', other: '{n} sohbet' }, codexOngoingN: { one: '{n} devam eden', other: '{n} devam eden' },
+  codexIntro: "Codex'teki sohbetlerin: en son ne yaptığın, yarım kalanlar ve değişen dosyalar. Yalnızca okur, Codex'te hiçbir şeyi değiştirmez.",
+  codexOpenApp: "Codex'i aç", codexContinue: "Codex'te devam et", codexLeftOff: "Codex'te kaldığın yer",
+  codexOngoing: 'Devam edenler', codexAll: 'Tüm sohbetler', codexOngoingTitle: 'Devam eden işler',
+  codexLastAsk: 'Son isteğin', codexReply: "Codex'in son cevabı", codexOpenItems: 'Cevapta yarım kalanlar', codexFiles: 'Değiştirdiği dosyalar',
+  codexInterrupted: 'Yarıda kesildi', codexRunning: 'Şu an çalışıyor', codexStale: 'Yarıda kaldı',
+  codexNoReply: 'Bu istek cevap gelmeden durmuş.',
+  codexFilesN: { one: '{n} dosya değişti', other: '{n} dosya değişti' },
+  codexOpenN: { one: '{n} yarım', other: '{n} yarım' },
+  codexDirty: { one: '{n} commitlenmemiş değişiklik', other: '{n} commitlenmemiş değişiklik' },
+  codexImported: "Claude'dan aktarıldı", codexImportedTip: "Bu sohbet Claude'dan Codex'e aktarılmış.",
+  codexHiddenImported: { one: "Claude'dan aktarılıp Codex'te devam edilmemiş {n} sohbet gizli.", other: "Claude'dan aktarılıp Codex'te devam edilmemiş {n} sohbet gizli." },
+  codexShownImported: { one: "Claude'dan aktarılan {n} sohbet de gösteriliyor.", other: "Claude'dan aktarılan {n} sohbet de gösteriliyor." },
+  codexShow: 'Göster', codexHide: 'Gizle',
+  codexClaudeSide: "Claude'da: {name}", codexClaudeSideTip: "Aynı klasörün Claude tarafını aç",
+  codexLoading: 'Codex sohbetleri okunuyor…',
+  codexNone: 'Bu bilgisayarda Codex sohbeti bulunamadı (~/.codex).',
+  codexNoSqlite: "Codex'i okumak için gereken sqlite3 aracı bulunamadı.",
+  codexFailed: "Codex okunamadı: {msg}. Codex bir güncellemeyle kayıt biçimini değiştirmiş olabilir.",
+  codexRetry: 'Tekrar dene',
+  codexEmptyOpen: 'Başka devam eden iş yok: diğer sohbetlerin hepsi tamamlanmış görünüyor.',
+  codexOpenFailed: 'Codex açılamadı: {msg}',
+  codexResumeCopied: "Codex uygulaması bulunamadı. Terminalde devam etmek için komut panoya kopyalandı: {cmd}",
+  codexOpening: "Sohbet Codex'te açılıyor… Codex kapalıysa açılışını bekliyor.",
+  codexHandoff: "Claude'a devret", codexHandoffTip: "Bu sohbetin özetiyle aynı klasörde yeni bir Claude Code oturumu açar. Claude penceresi o yeni oturuma geçer; bir klasörde ilk kez yapıyorsan Claude önce klasöre güvenip güvenmediğini sorar.",
+  codexHandoffWorking: 'Devir notu hazırlanıyor…',
+  codexHandoffOpened: "Claude Code'da bu klasörde yeni oturum açılıyor; devir notu yazılı gelecek, göndermek sende. Claude klasöre güven onayı isterse onayla. Not panoda da var.",
+  codexHandoffCopied: "Claude açılamadı; devir notu panoya kopyalandı. Claude Code'da bu klasörde yeni bir sohbete yapıştır.",
+  codexHandoffSaved: 'Devir notu kaydedildi: {path}', codexHandoffShow: 'Notu göster',
+  codexTurns: { one: '{n} tur', other: '{n} tur' },
+  hoIntro: "Bu işe Codex'te başladım, burada Claude Code'da devam etmek istiyorum. Aşağıda o Codex sohbetinin özeti var. Önce bu klasördeki dosyalara ve git durumuna bak, özetle karşılaştır; sonra bana kısaca nerede kaldığımızı ve sıradaki adımı söyle. Özetle dosyalar uyuşmazsa dosyalara güven.",
+  hoFolderCheck: 'Bu oturum {folder} klasöründe açılmış olmalı; değilse dur ve bana söyle.',
+  hoFull: 'Not burada kısaltıldı; tamamı şu dosyada: {path}',
+  hoTitle: 'Codex sohbeti: {name}', hoFolder: 'Klasör', hoBranch: 'Dal', hoWhen: 'Son çalışma', hoStatus: 'Durum',
+  hoImported: "Bu sohbet önce Claude'dan Codex'e aktarılmıştı; aşağıdakiler aktarmadan sonra olanlar.",
+  hoFirst: 'Başta ne istedim', hoAsks: 'Sonra istediklerim', hoMoreAsks: { one: 'öncesinde {n} istek daha var', other: 'öncesinde {n} istek daha var' },
+  hoLastAsk: 'Son isteğim', hoReply: "Codex'in son cevabı", hoFiles: "Codex'in değiştirdiği dosyalar", hoOpen: 'Cevapta yarım kalanlar',
+  hoAdded: 'eklendi', hoChanged: 'değişti', hoDeleted: 'silindi',
+  codexUntitled: 'Adsız sohbet',
   inboxTitle: 'Yarım işler', inboxIntro: 'Tüm projelerdeki tamamlanmamış adımlar, kaldıkları oturumdan beri ne kadar beklediklerine göre. Bitirdiğini “Bitti” ile, vazgeçtiğini “Bırak” ile kapat.',
   inbox_recent: 'Son 30 gün', inbox_all: 'Tümü', inbox_closed: 'Kapatılanlar',
   inboxEmpty: 'Son 30 günde yarım kalan adım yok.', inboxEmptyAll: 'Yarım kalan adım yok.', inboxEmptyClosed: 'Henüz kapattığın adım yok.',
@@ -1317,7 +1736,8 @@ const EN = {
   installFailed: "The install didn't finish. Try again, or click the name and choose Install as app.",
   welcomeTitle: "Let's find where you left off",
   welcomeBody: 'Where I Left Off shows, for each project, what you did last, what was left unfinished and what to do first.',
-  reads1: 'Claude Code sessions', reads2: "The mod's memory and your notes", reads3: 'Git state of your projects',
+  reads1: 'Claude Code sessions', reads2: "The mod's memory and your notes", reads3: 'Git state of your projects', reads4: 'Your Codex chats (if any, read only)',
+  macOnlyTitle: 'macOS only for now', macOnlyBody: 'Where I Left Off works only on a Mac for now: it reads your sessions with macOS tools. On this computer ({os}) it stops here without reading or changing anything.',
   writesOnly: 'It never changes your files. The only place it writes is {path}.',
   welcomeAsk: 'When you press Start it asks for full access, so it can read files and run commands.',
   start: 'Start',
@@ -1349,6 +1769,46 @@ const EN = {
   translateFailed: "Couldn't translate; showing English.",
   menuView: 'View', menuRefresh: 'Refresh', menuSearch: 'Search projects', menuNote: 'Write a note', menuMap: 'Link Map',
   navLabel: 'Views',
+  codexTitle: 'Codex',
+  codexChats: { one: '{n} chat', other: '{n} chats' }, codexOngoingN: { one: '{n} in progress', other: '{n} in progress' },
+  codexIntro: 'Your Codex chats: what you did last, what was left open and which files changed. Read only; changes nothing in Codex.',
+  codexOpenApp: 'Open Codex', codexContinue: 'Continue in Codex', codexLeftOff: 'Where you left off in Codex',
+  codexOngoing: 'In progress', codexAll: 'All chats', codexOngoingTitle: 'Work in progress',
+  codexLastAsk: 'Your last request', codexReply: "Codex's last reply", codexOpenItems: 'Left open in the reply', codexFiles: 'Files it changed',
+  codexInterrupted: 'Interrupted', codexRunning: 'Running now', codexStale: 'Stopped midway',
+  codexNoReply: 'This request stopped before a reply came.',
+  codexFilesN: { one: '{n} file changed', other: '{n} files changed' },
+  codexOpenN: { one: '{n} open', other: '{n} open' },
+  codexDirty: { one: '{n} uncommitted change', other: '{n} uncommitted changes' },
+  codexImported: 'Imported from Claude', codexImportedTip: 'This chat was imported into Codex from Claude.',
+  codexHiddenImported: { one: '{n} chat imported from Claude and not continued in Codex is hidden.', other: '{n} chats imported from Claude and not continued in Codex are hidden.' },
+  codexShownImported: { one: '{n} chat imported from Claude is shown too.', other: '{n} chats imported from Claude are shown too.' },
+  codexShow: 'Show', codexHide: 'Hide',
+  codexClaudeSide: 'In Claude: {name}', codexClaudeSideTip: 'Open the Claude side of the same folder',
+  codexLoading: 'Reading Codex chats…',
+  codexNone: 'No Codex chats found on this computer (~/.codex).',
+  codexNoSqlite: 'The sqlite3 tool needed to read Codex was not found.',
+  codexFailed: "Couldn't read Codex: {msg}. A Codex update may have changed how it stores chats.",
+  codexRetry: 'Try again',
+  codexEmptyOpen: 'Nothing else in progress: your other chats look finished.',
+  codexOpenFailed: "Couldn't open Codex: {msg}",
+  codexResumeCopied: 'The Codex app was not found. The command to continue in the terminal is on the clipboard: {cmd}',
+  codexOpening: 'Opening the chat in Codex… If Codex was closed, waiting for it to start.',
+  codexHandoff: 'Hand off to Claude', codexHandoffTip: 'Opens a new Claude Code session in the same folder with a summary of this chat. The Claude window switches to that new session; the first time for a folder, Claude asks whether you trust it.',
+  codexHandoffWorking: 'Preparing the handoff note…',
+  codexHandoffOpened: 'Opening a new Claude Code session in this folder; the handoff note will be typed in for you to send. If Claude asks whether you trust the folder, allow it. The note is on the clipboard too.',
+  codexHandoffCopied: "Couldn't open Claude; the handoff note is on the clipboard. Paste it into a new Claude Code chat in this folder.",
+  codexHandoffSaved: 'Handoff note saved: {path}', codexHandoffShow: 'Show note',
+  codexTurns: { one: '{n} turn', other: '{n} turns' },
+  hoIntro: 'I started this work in Codex and want to continue it here in Claude Code. Below is a summary of that Codex chat. First look at the files in this folder and the git state and compare them with the summary, then tell me briefly where we left off and what the next step is. Where the summary and the files disagree, trust the files.',
+  hoFolderCheck: 'This session should be open in {folder}; if it is not, stop and tell me.',
+  hoFull: 'The note was cut here; the full note is in {path}',
+  hoTitle: 'Codex chat: {name}', hoFolder: 'Folder', hoBranch: 'Branch', hoWhen: 'Last worked on', hoStatus: 'Status',
+  hoImported: 'This chat was first imported into Codex from Claude; what follows happened after the import.',
+  hoFirst: 'What I asked for at the start', hoAsks: 'What I asked for after that', hoMoreAsks: { one: '{n} earlier request not shown', other: '{n} earlier requests not shown' },
+  hoLastAsk: 'My last request', hoReply: "Codex's last reply", hoFiles: 'Files Codex changed', hoOpen: 'Left open in the reply',
+  hoAdded: 'added', hoChanged: 'changed', hoDeleted: 'deleted',
+  codexUntitled: 'Untitled chat',
   inboxTitle: 'Unfinished', inboxIntro: 'Unfinished steps from every project, with how long each has waited since its session. Close what you finished with “Done” and what you gave up with “Drop”.',
   inbox_recent: 'Last 30 days', inbox_all: 'All', inbox_closed: 'Closed',
   inboxEmpty: 'Nothing was left unfinished in the last 30 days.', inboxEmptyAll: 'Nothing is left unfinished.', inboxEmptyClosed: 'You haven’t closed any steps yet.',
@@ -1418,7 +1878,8 @@ const S = {
   view: 'project', mapFilter: { mode: 'all', tags: [] }, confirmTag: null,
   data: { version: 1, steps: {}, recipes: {}, stories: {} }, dataError: '',
   settings: { lang: '', tray: true, shortcut: true },
-  inboxMode: 'recent', weekOffset: 0, weekCommits: new Map(), work: new Map(), showHiddenRecipes: false
+  inboxMode: 'recent', weekOffset: 0, weekCommits: new Map(), work: new Map(), showHiddenRecipes: false,
+  codex: null, codexError: '', codexGit: null, cxOpen: new Set(), cxMode: 'open', cxShowHidden: false
 };
 const ls = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -1474,7 +1935,7 @@ async function applyLang(opts = {}) {
 
   setMenu();
 }
-const I18N_V = 3;
+const I18N_V = 5;
 async function translate(base) {
   if (S.translating) return;
   const sample = window.claude ? await window.claude.use('sample').catch(() => null) : null;
@@ -1544,7 +2005,8 @@ const ICON = {
   calendar: '<svg class="i" viewBox="0 0 16 16"><rect x="2.2" y="3.2" width="11.6" height="10.4" rx="1.6"/><path d="M2.2 6.6h11.6M5.4 1.8v2.6M10.6 1.8v2.6"/></svg>',
   book: '<svg class="i" viewBox="0 0 16 16"><path d="M3 2.6h7.6c.7 0 1.2.5 1.2 1.2v9.6H4.2c-.7 0-1.2-.5-1.2-1.2z"/><path d="M3 12.2c0-.7.5-1.2 1.2-1.2h7.6M5.6 5.4h3.6"/></svg>',
   copy: '<svg class="i" viewBox="0 0 16 16"><rect x="5.2" y="5.2" width="8.4" height="8.4" rx="1.4"/><path d="M10.8 5.2V3.6c0-.8-.6-1.4-1.4-1.4H3.6c-.8 0-1.4.6-1.4 1.4v5.8c0 .8.6 1.4 1.4 1.4h1.6"/></svg>',
-  pencil: '<svg class="i" viewBox="0 0 16 16"><path d="M10.6 2.6l2.8 2.8-7.9 7.9H2.7v-2.8z"/><path d="M9.2 4l2.8 2.8"/></svg>'
+  pencil: '<svg class="i" viewBox="0 0 16 16"><path d="M10.6 2.6l2.8 2.8-7.9 7.9H2.7v-2.8z"/><path d="M9.2 4l2.8 2.8"/></svg>',
+  codex: '<svg class="i" viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2.2"/><path d="m4.8 6.2 2 1.8-2 1.8M8.6 10h2.6"/></svg>'
 };
 function md(text) {
   const inline = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code class="mono">$1</code>');
@@ -1627,6 +2089,10 @@ function renderGate() {
   if (!gateView) return;
   const { kind, extra } = gateView;
   if (kind === 'boot') { $('#root').innerHTML = '<div class="gate"><div class="gate-top drag"></div><div class="gate-body"><div class="spinner"></div></div></div>'; return; }
+  if (kind === 'unsupported') {
+    gate(`${logo()}<h1>${esc(t('macOnlyTitle'))}</h1><p>${esc(t('macOnlyBody', { os: extra.os }))}</p>`);
+    return;
+  }
   if (kind === 'install') {
     const st = extra.state;
     const note = extra.result === 'cancelled' ? t('installCancelled') : extra.result === 'failed' ? t('installFailed') : st === 'installed' ? t('installInstalled') : st === 'available' ? '' : t('installElsewhere');
@@ -1650,6 +2116,7 @@ function renderGate() {
         <li>${ICON.clock}<span>${esc(t('reads1'))} · <code>~/.claude/projects</code></span></li>
         <li>${ICON.memory}<span>${esc(t('reads2'))} · <code>~/.nerede-kaldim</code></span></li>
         <li>${ICON.branch}<span>${esc(t('reads3'))}</span></li>
+        <li>${ICON.codex}<span>${esc(t('reads4'))} · <code>~/.codex</code></span></li>
       </ul>
       <p>${esc(t('writesOnly', { path: '~/.nerede-kaldim' }))}</p>
       <p class="hint">${esc(t('welcomeAsk'))}</p>
@@ -1799,9 +2266,13 @@ async function start() {
     if (!S.ready) {
       S.home = await Core.init(S.desktop, {
         list: $('#sh-list').textContent, extract: $('#sh-extract').textContent, roots: $('#sh-roots').textContent,
-        info: $('#sh-info').textContent, git: $('#sh-git').textContent, week: $('#sh-week').textContent, deep: $('#sh-deep').textContent
+        info: $('#sh-info').textContent, git: $('#sh-git').textContent, week: $('#sh-week').textContent, deep: $('#sh-deep').textContent,
+        codex: $('#sh-codex').textContent, codexGit: $('#sh-codex-git').textContent, codexOpen: $('#sh-codex-open').textContent,
+        codexThread: $('#sh-codex-thread').textContent, claudeNew: $('#sh-claude-new').textContent,
+        codexRollout: $('#sh-codex-rollout').textContent
       });
       S.ready = true;
+      S.cxMode = ls.get('kyer-cxmode') === 'all' ? 'all' : 'open';
       diag('tam erişim açık, okumaya başlıyorum');
       try {
         const r = await Core.sh('defaults read -g AppleLanguages 2>/dev/null | sed -n 2p');
@@ -1842,6 +2313,7 @@ async function load(force) {
     renderShell();
     updateTray();
     deepInBackground();
+    codexInBackground();
     if (!S.shortcutSet) { S.shortcutSet = true; setupShortcut(); }
   } catch (e) {
     diag('okuma hatası: ' + (e && e.message || e));
@@ -1918,6 +2390,7 @@ function renderShell() {
     <aside class="side">
       <div class="side-top drag"></div>
       <nav class="nav" id="nav" aria-label="${esc(t('navLabel'))}">
+        <button class="cxbtn" data-view="codex" aria-pressed="false" hidden><span class="cx-ico" aria-hidden="true">${ICON.codex}</span><span class="cx-txt"><b class="nl"></b><span class="sub"></span></span><span class="badge" hidden></span></button>
         <button class="navbtn" data-view="inbox" aria-pressed="false">${ICON.check}<span class="nl"></span><span class="badge" hidden></span></button>
         <button class="navbtn" data-view="week" aria-pressed="false">${ICON.calendar}<span class="nl"></span></button>
         <button class="navbtn" data-view="recipes" aria-pressed="false">${ICON.book}<span class="nl"></span><span class="badge" hidden></span></button>
@@ -1952,7 +2425,7 @@ function renderShell() {
 function renderToolbar() {
   const tb = $('#toolbar'); if (!tb) return;
   const p = S.view === 'project' ? cur() : null;
-  const viewTitle = { inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle') }[S.view];
+  const viewTitle = { inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), codex: t('codexTitle') }[S.view];
   const mapStat = S.view === 'map' ? `<b>${esc(t('mapTitle'))}</b><span>${esc(tp('recordsN', recIndex().size))} · ${esc(tp('linkedN', S.rel.links.length))} · ${esc(tp('tagsN', S.rel.tags.length))}</span>` : viewTitle ? `<b>${esc(viewTitle)}</b>` : '';
   tb.innerHTML = `<div class="ttl">${p ? `<b>${esc(p.name)}</b><span title="${esc(p.key)}">${esc(tildify(p.key))}</span>` : mapStat}</div>
     ${p ? `<button class="tbtn" id="pinbtn" aria-pressed="${p.pinned}" title="${esc(p.pinned ? t('unpin') : t('pin'))}" aria-label="${esc(p.pinned ? t('unpin') : t('pin'))}">${ICON.star}</button>` : ''}
@@ -2650,12 +3123,13 @@ function renderView() {
   else if (v === 'inbox') renderInbox();
   else if (v === 'week') renderWeek();
   else if (v === 'recipes') renderRecipes();
+  else if (v === 'codex') renderCodex();
   else renderDetail();
 }
 function toggleMap() { if (!$('.app')) return; S.view = S.view === 'map' ? 'project' : 'map'; showView(); }
 function renderNav() {
   const nav = $('#nav'); if (!nav) return;
-  const labels = { inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), map: t('mapTitle') };
+  const labels = { inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), map: t('mapTitle'), codex: t('codexTitle') };
   const badges = { inbox: inboxOpenCount(), recipes: recipeGroups().filter(g => !(S.data.recipes[g.gid] && (S.data.recipes[g.gid].hidden || S.data.recipes[g.gid].text))).length };
   nav.querySelectorAll('[data-view]').forEach(b => {
     const v = b.dataset.view;
@@ -2664,6 +3138,14 @@ function renderNav() {
     const bd = b.querySelector('.badge');
     if (bd) { const n = badges[v] || 0; bd.hidden = !n; bd.textContent = n > 99 ? '99+' : String(n); }
   });
+  const cb = nav.querySelector('.cxbtn');
+  if (cb) {
+    const ok = cxOk(), m = ok ? cxModel() : null;
+    cb.hidden = !(ok || S.view === 'codex' || (!S.codex && ls.get('kyer-hascodex') === '1'));
+    const sub = cb.querySelector('.sub');
+    if (sub) sub.textContent = m ? tp('codexChats', m.shown.length) + (m.ongoing.length ? ' · ' + tp('codexOngoingN', m.ongoing.length) : '') : '';
+    const bd = cb.querySelector('.badge'); if (bd) { const n = m ? m.ongoing.length : 0; bd.hidden = !n; bd.textContent = n > 99 ? '99+' : String(n); }
+  }
 }
 function openRecord(id) {
   const i = recInfo(id);
@@ -2977,7 +3459,7 @@ async function dataChange(fn) {
   catch (e) { toast(t('saveFailed', { msg: e.message || e })); return false; }
 }
 const stepKey = (sid, text) => sid + '|' + hashStr(String(text)).toString(36);
-const VIEWS = ['inbox', 'week', 'recipes', 'map'];
+const VIEWS = ['inbox', 'week', 'recipes', 'map', 'codex'];
 
 /* ====================== unfinished steps, every project ====================== */
 function inboxItems() {
@@ -3353,11 +3835,277 @@ async function toggleSetting(name) {
   setMenu();
 }
 
+/* ====================== Codex (read only) ======================
+   A page of its own: Codex chats never mix into the Claude projects. */
+let codexRunning = false;
+async function codexInBackground() {
+  if (codexRunning || !S.ready) return;
+  codexRunning = true;
+  try {
+    const res = await Core.codex();
+    S.codex = res; S.codexError = '';
+    ls.set('kyer-hascodex', res.state === 'ok' && res.threads.length ? '1' : '0');
+    diag('codex: ' + res.state + ', ' + res.threads.length + ' sohbet');
+  } catch (e) {
+    S.codex = S.codex && S.codex.state === 'ok' ? S.codex : { state: 'error', threads: [] };
+    S.codexError = String(e && e.message || e).replace(/^CODEX_READ:\s*/, '');
+    diag('codex okunamadı: ' + S.codexError);
+  } finally { codexRunning = false; }
+  S._cx = null;
+  if ($('.app')) { renderNav(); if (S.view === 'codex') { renderToolbar(); renderCodex(); } }
+  if (S.codex.state !== 'ok' || !S.codex.threads.length) return;
+  try {
+    const dirs = [...new Set(S.codex.threads.filter(t => t.continued).map(cxKey).filter(Boolean))];
+    S.codexGit = await Core.codexGit(dirs);
+    if (S.view === 'codex') renderCodex();
+  } catch (e) { diag('codex git: ' + (e && e.message || e)); }
+}
+const cxKey = th => th.proot || th.cwd;
+/* What the person typed: Codex wraps it in context blocks and "# Files mentioned" headers. */
+function cxAsk(s) {
+  s = String(s || '');
+  s = s.replace(/<([a-z][a-z0-9]*[-_][\w-]*)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n');
+  const ends = s.match(/<\/[a-z][a-z0-9]*[-_][\w-]*>/gi);
+  if (ends) { const last = ends[ends.length - 1]; s = s.slice(s.lastIndexOf(last) + last.length); }
+  const req = [...s.matchAll(/## My request(?: for Codex)?:/g)].pop();
+  if (req) s = s.slice(req.index + req[0].length);
+  else if (/^\s*# Files (?:mentioned|pasted) by the user/.test(s)) s = '';
+  s = s.replace(/^(?:\s*@"[^"]*"|\s*@\/\S+)+/, '');
+  if (/^\s*\[Request interrupted/.test(s)) s = '';
+  return s.trim();
+}
+function cxName(th) {
+  let n = String(th.name || '').trim();
+  if (!n || /^@"|^#|^</.test(n) || n.endsWith('…')) { const a = cxAsk(th.title); if (a) n = a; }
+  return clip(n, 90) || t('codexUntitled');
+}
+/* Links become their text and headings plain lines; md() draws the rest. */
+const cxPlain = s => String(s || '').replace(/\[([^\]]+)\]\((?:<[^>]*>|[^)\s]+)\)/g, '$1').replace(/^#{1,6}\s+/gm, '');
+function cxStatus(th) {
+  if (th.status === 'interrupted') return 'interrupted';
+  if (th.status === 'inProgress') return Date.now() - Math.max(th.updated, th.turnAt) < 20 * 60e3 ? 'running' : 'stale';
+  return '';
+}
+function cxOpen(th) {
+  if (!th._open) th._open = recapOpen(cxPlain(th.reply)).map(x => x.replace(/\*\*|`/g, '').trim()).filter(Boolean);
+  return th._open;
+}
+const cxOngoing = th => th.continued && !th.archived && (!!cxStatus(th) || cxOpen(th).length > 0);
+function cxModel() {
+  if (S._cx && S._cxSrc === S.codex) return S._cx;
+  const all = (S.codex && S.codex.threads) || [];
+  const shown = all.filter(th => th.continued && !th.archived);
+  const m = { all, shown, hidden: all.filter(th => !th.continued && !th.archived), ongoing: shown.filter(cxOngoing), last: shown[0] || null };
+  S._cx = m; S._cxSrc = S.codex;
+  return m;
+}
+const cxOk = () => S.codex && S.codex.state === 'ok' && S.codex.threads.length > 0;
+function cxRel(p, base) { return base && p.indexOf(base + '/') === 0 ? p.slice(base.length + 1) : tildify(p); }
+function cxChips(th) {
+  const out = [], st = cxStatus(th);
+  if (st) out.push(`<span class="chip ${st === 'running' ? 'moved' : 'warn'}"><span>${esc(t(st === 'running' ? 'codexRunning' : st === 'stale' ? 'codexStale' : 'codexInterrupted'))}</span></span>`);
+  out.push(`<span class="chip" title="${esc(th.cwd)}">${ICON.folder}<span>${esc(th.project || Core.baseName(cxKey(th)))}</span></span>`);
+  const g = S.codexGit && S.codexGit[cxKey(th)];
+  const branch = th.branch || (g && g.branch);
+  if (branch) out.push(`<span class="chip" title="branch">${ICON.branch}<span>${esc(branch)}</span></span>`);
+  if (g && g.dirty) out.push(`<span class="chip warn"><span>${esc(tp('codexDirty', g.dirty))}</span></span>`);
+  if (th.files.length) out.push(`<span class="chip"><span>${esc(tp('codexFilesN', th.files.length))}</span></span>`);
+  if (th.imported) out.push(`<span class="chip" title="${esc(t('codexImportedTip'))}"><span>${esc(t('codexImported'))}</span></span>`);
+  return out.join('');
+}
+function cxBody(th) {
+  const ask = cxAsk(th.ask), open = cxOpen(th), st = cxStatus(th);
+  let reply = cxPlain(th.reply).trim();
+  if (reply.length > 1600) { const cut = reply.lastIndexOf('\n', 1600); reply = reply.slice(0, cut > 600 ? cut : 1600).trimEnd() + ' …'; }
+  const claudeKey = S.model && matchProject(th.cwd);
+  const files = th.files.slice(0, 6);
+  return [
+    ask ? `<div class="blk"><span class="lbl">${esc(t('codexLastAsk'))} · ${esc(ago(th.askAt || th.updated))}</span><blockquote>${esc(clip(ask, 700))}</blockquote></div>` : '',
+    reply && (th.replyAt >= th.askAt || !st)
+      ? `<div class="blk"><span class="lbl">${esc(t('codexReply'))}</span><div class="cx-reply">${md(reply)}</div></div>`
+      : st ? `<p class="hint">${esc(t('codexNoReply'))}</p>` : '',
+    open.length ? `<div class="blk"><span class="lbl">${esc(t('codexOpenItems'))}</span><ul class="steps recap-open">${open.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '',
+    files.length ? `<div class="blk"><span class="lbl">${esc(t('codexFiles'))}</span><ul class="cx-files">${files.map(f => `<li><span class="fk" aria-hidden="true">${f.kind === 'add' ? '+' : f.kind === 'delete' ? '−' : '~'}</span><span class="mono" title="${esc(f.path)}">${esc(cxRel(f.path, th.cwd))}</span></li>`).join('')}${th.files.length > files.length ? `<li class="faint">+${num(th.files.length - files.length)}</li>` : ''}</ul></div>` : '',
+    `<div class="actions">
+      <button class="btn primary" data-act="cxopen" data-id="${esc(th.id)}">${ICON.play}<span>${esc(t('codexContinue'))}</span></button>
+      <button class="btn" data-act="cxhandoff" data-id="${esc(th.id)}" title="${esc(t('codexHandoffTip'))}">${ICON.spark}<span>${esc(t('codexHandoff'))}</span></button>
+      ${th.cwd ? `<button class="btn" data-act="cxfolder" data-dir="${esc(th.cwd)}">${ICON.folder}<span>${esc(t('openFolder'))}</span></button>` : ''}
+      ${claudeKey ? `<button class="btn ghost" data-act="openproj" data-key="${esc(claudeKey)}" title="${esc(t('codexClaudeSideTip'))}">${ICON.ribbon}<span>${esc(t('codexClaudeSide', { name: S.model.byKey[claudeKey].name }))}</span></button>` : ''}
+    </div>`
+  ].join('');
+}
+function cxCard(th, lead) {
+  return `<section class="${lead ? 'card leftoff cx-lead' : 'panel cx-card'}">
+    ${lead ? `<div class="eyebrow">${ICON.codex}<span>${esc(t('codexLeftOff'))}</span><span aria-hidden="true">·</span><time datetime="${new Date(th.updated).toISOString()}" title="${esc(fullDate(th.updated))}">${esc(ago(th.updated))}</time></div>` : ''}
+    <div class="cx-top">${lead ? `<h2 class="lo-title">${esc(cxName(th))}</h2>` : `<h3>${esc(cxName(th))}</h3><span class="muted">${esc(ago(th.updated))}</span>`}</div>
+    <div class="chips">${cxChips(th)}</div>
+    ${cxBody(th)}
+  </section>`;
+}
+function cxRow(th) {
+  const open = S.cxOpen.has(th.id), st = cxStatus(th), n = cxOpen(th).length;
+  return `<li class="cx-row ${open ? 'open' : ''}">
+    <button class="cx-rowbtn" data-act="cxtoggle" data-id="${esc(th.id)}" aria-expanded="${open}">
+      <span class="sx-dot ${st || n ? 'on' : ''}" aria-hidden="true"></span>
+      <span class="cx-rn">${esc(cxName(th))}</span>
+      ${st ? `<span class="src-chip">${esc(t(st === 'running' ? 'codexRunning' : st === 'stale' ? 'codexStale' : 'codexInterrupted'))}</span>` : n ? `<span class="src-chip">${esc(tp('codexOpenN', n))}</span>` : ''}
+      <span class="cx-rt">${esc(ago(th.updated))}</span>
+    </button>
+    ${open ? `<div class="cx-rowbody"><div class="chips">${cxChips(th)}</div>${cxBody(th)}</div>` : ''}
+  </li>`;
+}
+function renderCodex() {
+  const el = $('#pane'); if (!el) return;
+  const head = `<header class="pane-head"><div class="cx-headrow"><h2>${esc(t('codexTitle'))}</h2><span class="grow"></span>
+      <button class="btn small" data-act="cxapp">${ICON.codex}<span>${esc(t('codexOpenApp'))}</span></button></div>
+      <p class="hint">${esc(t('codexIntro'))}</p>`;
+  if (!S.codex || codexRunning && !cxOk()) {
+    el.innerHTML = head + `</header><div class="thinking">${'<div class="spinner"></div>'}<span>${esc(t('codexLoading'))}</span></div>`;
+    return;
+  }
+  if (!cxOk()) {
+    const msg = S.codex.state === 'none' ? t('codexNone') : S.codex.state === 'nosqlite' ? t('codexNoSqlite') : S.codex.state === 'ok' ? t('codexNone') : t('codexFailed', { msg: S.codexError || '?' });
+    el.innerHTML = head + `</header><div class="pane-empty">${ICON.codex}<p>${esc(msg)}</p>${S.codex.state === 'error' ? `<button class="btn small" data-act="cxretry">${esc(t('codexRetry'))}</button>` : ''}</div>`;
+    return;
+  }
+  const m = cxModel(), mode = S.cxMode;
+  const list = mode === 'all' ? m.shown : m.ongoing.filter(th => th !== m.last);
+  let body = '';
+  if (mode === 'all') {
+    const groups = new Map();
+    for (const th of m.shown.concat(S.cxShowHidden ? m.hidden : [])) {
+      const k = cxKey(th) || '?';
+      if (!groups.has(k)) groups.set(k, { k, name: th.project || Core.baseName(k), list: [] });
+      groups.get(k).list.push(th);
+    }
+    body = [...groups.values()].map(g => {
+      const gi = S.codexGit && S.codexGit[g.k];
+      return `<section><h3 class="sec-title"><span class="cx-gname" title="${esc(tildify(g.k))}">${esc(g.name)}</span> <span class="count">${num(g.list.length)}</span>${gi && gi.dirty ? ` <span class="cx-dirty">${esc(tp('codexDirty', gi.dirty))}</span>` : ''}</h3>
+        <ul class="cx-list panel">${g.list.map(cxRow).join('')}</ul></section>`;
+    }).join('');
+  } else {
+    body = list.length ? `<section><h3 class="sec-title">${esc(t('codexOngoingTitle'))} <span class="count">${num(list.length)}</span></h3><div class="cx-cards">${list.map(th => cxCard(th)).join('')}</div></section>`
+      : `<p class="hint">${esc(t('codexEmptyOpen'))}</p>`;
+  }
+  const hiddenN = m.hidden.length;
+  el.innerHTML = head + `<div class="fbar" role="toolbar" aria-label="${esc(t('codexTitle'))}">
+        <button class="fchip" data-cxm="open" aria-pressed="${mode !== 'all'}">${esc(t('codexOngoing'))} <span class="faint">${num(m.ongoing.length)}</span></button>
+        <button class="fchip" data-cxm="all" aria-pressed="${mode === 'all'}">${esc(t('codexAll'))} <span class="faint">${num(m.shown.length)}</span></button>
+      </div></header>
+    ${S.codexError ? `<div class="warnbox" role="alert">${ICON.warn}<span>${esc(t('codexFailed', { msg: S.codexError }))}</span></div>` : ''}
+    ${mode !== 'all' && m.last ? cxCard(m.last, true) : ''}
+    ${body}
+    ${hiddenN ? `<p class="hint cx-hidden">${esc(tp(S.cxShowHidden ? 'codexShownImported' : 'codexHiddenImported', hiddenN))} <button class="linkish accent" data-act="cxhidden">${esc(S.cxShowHidden ? t('codexHide') : t('codexShow'))}</button></p>` : ''}`;
+  el.querySelectorAll('[data-cxm]').forEach(b => b.onclick = () => { S.cxMode = b.dataset.cxm; ls.set('kyer-cxmode', S.cxMode); renderCodex(); $('#content').scrollTop = 0; });
+}
+/* ---- handing a Codex chat to Claude ----
+   The files are already in the same folder; what Claude lacks is the story: what was asked,
+   what Codex did and where it stopped. The note says that, and asks Claude to check it
+   against the files before going on. */
+const clipKeep = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
+/* A cut that lands inside a ``` block closes it, so the rest of the note isn't read as code. */
+const clipQuoted = (s, n) => { let x = clipKeep(s, n); if (((x.match(/```/g) || []).length) % 2) x += '\n```'; return x; };
+const HO_LIM = { first: 1500, ask: 240, asks: 10, last: 1200, reply: 2600, files: 25 };
+function cxHandoffNote(th, d, lim = HO_LIM) {
+  const after = x => !th.imported || +x.o > th.importO;
+  const asks = (d ? d.asks : []).filter(after).map(a => cxAsk(a.text)).filter(Boolean);
+  const replies = (d ? d.replies : []).filter(after).map(r => String(r.text || '')).filter(x => x && !x.startsWith('<EXTERNAL SESSION IMPORTED>'));
+  const first = asks.length ? asks[0] : cxAsk(th.title);
+  const lastAsk = asks.length ? asks[asks.length - 1] : cxAsk(th.ask);
+  const reply = cxPlain(replies.length ? replies[replies.length - 1] : th.reply).trim();
+  const st = cxStatus(th), g = S.codexGit && S.codexGit[cxKey(th)];
+  const L = [t('hoIntro') + ' ' + t('hoFolderCheck', { folder: th.cwd }), '', '# ' + t('hoTitle', { name: cxName(th) }), '- ' + t('hoFolder') + ': ' + th.cwd];
+  const branch = th.branch || (g && g.branch);
+  if (branch) L.push('- ' + t('hoBranch') + ': ' + branch);
+  L.push('- ' + t('hoWhen') + ': ' + fullDate(th.updated) + (th.turns ? ' · ' + tp('codexTurns', th.turns) : ''));
+  if (st) L.push('- ' + t('hoStatus') + ': ' + t(st === 'running' ? 'codexRunning' : st === 'stale' ? 'codexStale' : 'codexInterrupted'));
+  if (g && g.dirty) L.push('- git: ' + tp('codexDirty', g.dirty));
+  if (th.imported) L.push('- ' + t('hoImported'));
+  const sec = (key, body) => { if (body) L.push('', '## ' + t(key), body); };
+  /* Quoted, so headings and code fences inside what was said can't break the note's own sections. */
+  const quote = x => x ? x.split('\n').map(l => l.trim() ? '> ' + l : '>').join('\n') : '';
+  sec('hoFirst', quote(clipQuoted(first, lim.first)));
+  const middle = asks.slice(1, -1);
+  if (middle.length) {
+    const shown = middle.slice(-lim.asks);
+    sec('hoAsks', (middle.length > shown.length ? '(' + tp('hoMoreAsks', middle.length - shown.length) + ')\n' : '') + shown.map((x, i) => `${i + 1}. ${clip(x, lim.ask)}`).join('\n'));
+  }
+  if (lastAsk && (asks.length > 1 || lastAsk !== first)) sec('hoLastAsk', quote(clipQuoted(lastAsk, lim.last)));
+  if (reply) sec('hoReply', quote(clipQuoted(reply, lim.reply)));
+  else if (st) sec('hoReply', t('codexNoReply'));
+  if (th.files.length) {
+    const kind = k => t(k === 'add' ? 'hoAdded' : k === 'delete' ? 'hoDeleted' : 'hoChanged');
+    sec('hoFiles', th.files.slice(0, lim.files).map(f => `- ${cxRel(f.path, th.cwd).replace(/^~/, Core.home())} (${kind(f.kind)})`).join('\n') + (th.files.length > lim.files ? '\n- …' : ''));
+  }
+  const open = cxOpen(th);
+  if (open.length) sec('hoOpen', open.map(x => '- ' + x).join('\n'));
+  return L.join('\n');
+}
+/* Claude's link keeps 14336 characters of the prompt; the note stays well under that. */
+function cxHandoffText(th, d, path) {
+  let note = cxHandoffNote(th, d);
+  /* A short chat (often one long request that was cut off) gets more of what was asked. */
+  if (note.length < 5000) { const more = cxHandoffNote(th, d, { ...HO_LIM, first: 7000, last: 3000 }); if (more.length <= 9000) note = more; }
+  if (note.length > 9000) note = cxHandoffNote(th, d, { first: 800, ask: 160, asks: 6, last: 700, reply: 1600, files: 15 });
+  if (note.length > 12000) note = note.slice(0, 11600).trimEnd() + '\n…\n\n' + t('hoFull', { path });
+  return note;
+}
+async function cxHandoff(id, b) {
+  const th = ((S.codex && S.codex.threads) || []).find(x => x.id === id); if (!th) return;
+  b.disabled = true;
+  toast(t('codexHandoffWorking'), { sticky: true });
+  try {
+    let detail = null;
+    try { detail = await Core.codexThread(id); } catch (e) { diag('codex devir: ' + (e && e.message || e)); }
+    const file = 'devir/codex-' + (/^[\w-]{6,80}$/.test(id) ? id : 'not') + '.md';
+    const note = cxHandoffText(th, detail, '~/.nerede-kaldim/' + file);
+    /* Copy first: the clipboard only works while this window has focus, and Claude takes it. */
+    let copied = false;
+    try {
+      await Promise.race([navigator.clipboard.writeText(note), new Promise((_, no) => setTimeout(() => no(new Error('clipboard timeout')), 1500))]);
+      copied = true;
+    } catch (e) { diag('pano: ' + (e && e.message || e)); }
+    try { await Core.writeText(file, note + '\n'); } catch (e) { diag('devir notu yazılamadı: ' + (e && e.message || e)); }
+    let opened = false;
+    if (th.cwd) { try { opened = await Core.openClaudeCode(th.cwd, note); } catch (e) { diag('claude açılamadı: ' + (e && e.message || e)); } }
+    toast(opened ? t('codexHandoffOpened') : copied ? t('codexHandoffCopied') : t('codexHandoffSaved', { path: '~/.nerede-kaldim/' + file }), { action: t('codexHandoffShow'), fn: () => Core.reveal(file).catch(() => {}) });
+  } finally { b.disabled = false; }
+}
+function onCodexClick(b) {
+  const act = b.dataset.act;
+  if (act === 'cxhandoff') { if (!b.disabled) cxHandoff(b.dataset.id, b); return true; }
+  if (act === 'cxopen' || act === 'cxapp') {
+    if (b.disabled) return true;
+    const chat = act === 'cxopen';
+    b.disabled = true;
+    if (chat) toast(t('codexOpening'), { sticky: true });
+    Core.openCodex(chat ? b.dataset.id : '')
+      .then(() => { if (chat) hideToast(); })
+      .catch(async err => {
+        if (!chat) return toast(t('codexOpenFailed', { msg: err.message || err }));
+        const cmd = 'codex resume ' + b.dataset.id;
+        try { await navigator.clipboard.writeText(cmd); toast(t('codexResumeCopied', { cmd }), { sticky: false }); }
+        catch { toast(t('codexOpenFailed', { msg: err.message || err })); }
+      })
+      .finally(() => { b.disabled = false; });
+  } else if (act === 'cxfolder') Core.openFolder(b.dataset.dir).catch(err => toast(t('openFailed', { msg: err.message || err })));
+  else if (act === 'cxtoggle') { const id = b.dataset.id; if (S.cxOpen.has(id)) S.cxOpen.delete(id); else S.cxOpen.add(id); renderCodex(); }
+  else if (act === 'cxhidden') {
+    S.cxShowHidden = !S.cxShowHidden;
+    if (S.cxShowHidden) S.cxMode = 'all';
+    renderCodex();
+  }
+  else if (act === 'cxretry') { S.codex = null; renderCodex(); codexInBackground(); }
+  else return false;
+  return true;
+}
+
 /* ====================== views and clicks ====================== */
 function openView(v) { if (!$('.app')) return; S.view = v; showView(); }
 function onFeatureClick(e) {
   const b = e.target.closest('[data-act]'); if (!b) return false;
   const act = b.dataset.act;
+  if (act.startsWith('cx')) return onCodexClick(b);
   if (act === 'openproj') select(b.dataset.key);
   else if (act === 'stepdone') setStep(b.dataset.k, 'done');
   else if (act === 'stepdrop') setStep(b.dataset.k, 'dropped');
@@ -3392,7 +4140,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'n') { e.preventDefault(); if (S.view === 'map') { S.view = 'project'; showView(); } focusNote(); }
   else if (k === 'l') { e.preventDefault(); toggleMap(); }
   else if (k === 'p') { e.preventDefault(); quickSwitch(); }
-  else if (k === '1' || k === '2' || k === '3') { e.preventDefault(); const v = { 1: 'inbox', 2: 'week', 3: 'recipes' }[k]; openView(S.view === v ? 'project' : v); }
+  else if (k === '1' || k === '2' || k === '3' || k === '4') { e.preventDefault(); const v = { 1: 'inbox', 2: 'week', 3: 'recipes', 4: 'codex' }[k]; openView(S.view === v ? 'project' : v); }
 });
 function setMenu() {
   const d = S.desktop; if (!d || !d.Menu) return;
@@ -3406,6 +4154,7 @@ function setMenu() {
       { label: t('inboxTitle'), accelerator: 'CmdOrCtrl+1', click: () => openView(S.view === 'inbox' ? 'project' : 'inbox') },
       { label: t('weekTitle'), accelerator: 'CmdOrCtrl+2', click: () => openView(S.view === 'week' ? 'project' : 'week') },
       { label: t('recipesTitle'), accelerator: 'CmdOrCtrl+3', click: () => openView(S.view === 'recipes' ? 'project' : 'recipes') },
+      { label: t('codexTitle'), accelerator: 'CmdOrCtrl+4', click: () => openView(S.view === 'codex' ? 'project' : 'codex') },
       { label: t('menuMap'), accelerator: 'CmdOrCtrl+L', click: () => toggleMap() },
       { label: t('quickTitle'), accelerator: 'CmdOrCtrl+P', click: () => quickSwitch() },
       { type: 'separator' },
@@ -3417,6 +4166,25 @@ function setMenu() {
 
 /* ====================== boot ====================== */
 const WIN = { titleBarStyle: 'hiddenInset', minWidth: 720, minHeight: 520 };
+/* The first time, the window opens in the middle of the screen with room around it (it used
+   to open as big as the screen, partly off it). Later only a window that sits partly off the
+   screen is moved back; a size the person chose, or full screen, is left alone. */
+async function fitWindow() {
+  const w = S.desktop && S.desktop.window; if (!w || !w.place || !w.getBounds) return;
+  try {
+    const sc = window.screen, b = await w.getBounds();
+    const L = sc.availLeft || 0, T = sc.availTop || 0, W = sc.availWidth, H = sc.availHeight;
+    if (!W || !H || !b) return;
+    if (b.width >= sc.width && b.height >= sc.height) return;
+    const first = !ls.get('kyer-placed');
+    const off = b.x < L - 2 || b.y < T - 2 || b.x + b.width > L + W + 2 || b.y + b.height > T + H + 2;
+    if (!first && !off) return;
+    const width = Math.max(720, Math.min(1280, W - 96)), height = Math.max(520, Math.min(840, H - 72));
+    const r = await w.place(first || b.width > W || b.height > H ? { anchor: 'center', width, height } : { anchor: 'center' });
+    ls.set('kyer-placed', '1');
+    diag('pencere yerleşti: ' + (r && r.width) + '×' + (r && r.height));
+  } catch (e) { diag('pencere yeri: ' + (e && e.message || e)); }
+}
 async function boot() {
   S.choice = ls.get('kyer-lang') || '';
   await applyLang({ noTranslate: true });
@@ -3424,6 +4192,12 @@ async function boot() {
   const api = window.claude;
   const desktop = api && api.use ? await api.use('desktop').catch(() => null) : null;
   S.desktop = desktop;
+  /* Everything this app reads with (sh, grep, awk, sqlite3, open) is macOS's own; elsewhere it
+     stops at a plain message instead of failing halfway. */
+  const plat = desktop && desktop.os && desktop.os.platform
+    ? await desktop.os.platform().catch(() => '')
+    : /^win/i.test(navigator.platform || '') ? 'win32' : /linux/i.test(navigator.platform || '') ? 'linux' : '';
+  if (plat && plat !== 'darwin') return showGate('unsupported', { os: plat === 'win32' ? 'Windows' : plat === 'linux' ? 'Linux' : plat });
   if (!desktop || !desktop.fs) {
     const state = desktop && desktop.install ? await desktop.install.state().catch(() => 'unavailable') : 'unavailable';
     return showGate('install', { state });
@@ -3446,7 +4220,8 @@ async function boot() {
       if (r && r.reloading) return;
     }
   } catch (e) { diag('pencere ayarı hata: ' + (e && e.message || e)); }
-  try { desktop.window.show().catch(() => {}); } catch {}
+  try { await desktop.window.show(); } catch {}
+  await fitWindow();
   diag('görünürlük: ' + document.visibilityState + ', odak: ' + document.hasFocus());
   setMenu();
   let st = await accessState();

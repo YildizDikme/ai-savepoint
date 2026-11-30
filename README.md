@@ -1,11 +1,15 @@
 <div align="center">
 
-# Where I Left Off: persistent memory for Claude Code
+# AI Savepoint
 
-**Every new Claude Code chat starts knowing where you left off. A desktop app shows it for every project at once.**<br>
-No notes to keep, no vault, no MCP server, no API key. It reads what is already on your computer: your earlier Claude Code sessions and git.
+### Where you left off, in every Claude Code project and every Codex chat
+
+**Every new Claude Code chat starts knowing where you left off. A Mac app shows it for all your projects at once, reads your Codex chats too, and hands a Codex chat over to Claude in one click.**<br>
+No notes to keep, no vault, no MCP server, no API key. It reads what is already on your computer: your Claude Code sessions, your Codex chats and git.
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-D97757?style=flat-square)](#install-with-one-message)
+[![Codex chats too](https://img.shields.io/badge/Codex-chats_too-111111?style=flat-square)](#-your-codex-chats-on-their-own-page)
+[![macOS](https://img.shields.io/badge/app-macOS-999?style=flat-square)](#the-desktop-app)
 [![Setup: one link](https://img.shields.io/badge/setup-one_link-2ea44f?style=flat-square)](#install-with-one-message)
 [![No MCP server](https://img.shields.io/badge/MCP_server-not_needed-5B9BD5?style=flat-square)](#built-entirely-inside-claude)
 [![Any language](https://img.shields.io/badge/languages-any-8A63D2?style=flat-square)](#any-language)
@@ -14,7 +18,7 @@ No notes to keep, no vault, no MCP server, no API key. It reads what is already 
 
 **[English](#why) · [Türkçe](#türkçe)**
 
-<img src="docs/images/where-you-left-off.png" alt="Nerede Kaldım desktop app: where you left off in a project, with Claude's summary, your last request, unfinished steps, tags, links to related sessions, a Continue button and Claude's briefing" width="100%">
+<img src="docs/images/where-you-left-off.png" alt="Nerede Kaldım desktop app: where you left off in a project, with Claude's summary, your last request, unfinished steps, tags, links to related sessions, a Continue button, Claude's briefing and a Codex button at the top of the sidebar" width="100%">
 
 <sub>Screenshots use example projects.</sub>
 
@@ -25,7 +29,7 @@ No notes to keep, no vault, no MCP server, no API key. It reads what is already 
 Open the **Code** tab in the Claude desktop app (or `claude` in a terminal), start a chat and paste:
 
 ```text
-https://github.com/YildizDikme/claude-memory install this
+https://github.com/YildizDikme/ai-savepoint install this
 ```
 
 That's it. Claude reads [INSTALL.md](INSTALL.md), installs the plugin, shows you which of your projects it found, and offers to set up the desktop app. Open a new chat in any project and ask *"where did we leave off?"*, or type `/nerede-kaldim` to open the app right at that project.
@@ -34,10 +38,10 @@ That's it. Claude reads [INSTALL.md](INSTALL.md), installs the plugin, shows you
 <summary>Prefer to install it yourself?</summary>
 
 ```bash
-claude plugin install where-i-left-off --marketplace YildizDikme/claude-memory
+claude plugin install where-i-left-off --marketplace YildizDikme/ai-savepoint
 ```
 
-Or in the Claude desktop app: **+** next to the message box → **Plugins** → **Add marketplace** → `YildizDikme/claude-memory` → **Add plugin**. Then run `/where-i-left-off:install-app` in a chat to get the desktop app.
+Or in the Claude desktop app: **+** next to the message box → **Plugins** → **Add marketplace** → `YildizDikme/ai-savepoint` → **Add plugin**. Then run `/where-i-left-off:install-app` in a chat to get the desktop app.
 
 </details>
 
@@ -47,19 +51,78 @@ You close a project on Friday. On Monday the first half hour goes to one questio
 
 - **Claude Code starts every chat from zero.** It either doesn't know where you stopped, or it opens file after file to find out.
 - **Git doesn't know either.** With an agent writing the code, days of work pile up between commits. The last commit says Tuesday; the real work stopped Friday.
+- **Two AIs, two memories.** Half the work happened in Codex, half in Claude, and neither knows what the other did.
 - **Memory setups take work.** Obsidian vaults, memory servers, hand-written notes: all useful, all something to set up and keep feeding.
 
-Where I Left Off takes none of that. Everything it needs is already on your computer.
+AI Savepoint takes none of that. Everything it needs is already on your computer.
 
 ## What you get
 
-It comes in two parts that share one memory: a **mod** inside Claude Code, and **Nerede Kaldım**, a desktop app in your Dock.
+It comes in two parts that share one memory: a **mod** inside Claude Code (the `where-i-left-off` plugin), and **Nerede Kaldım** (*Where I Left Off*), a Mac app in your Dock.
 
 ### 🧠 New chats already know where you left off
 The first message of every new chat carries a short note: the last session that really worked in this project, Claude's own recap of it, the steps left unfinished, your note to yourself and the state of git. Ask *"where did we leave off?"* and Claude answers at once, **without opening a single file**. After each of Claude's replies the chat is saved to the project's memory, so it outlives Claude Code's cleanup of old transcripts.
 
 ### 📍 Where you left off, in every project
 The app lists all your Claude Code projects: pinned ones first, then the ones you worked on most in the last 30 days. Pick one and the first card is where you left off: the session's title, Claude's summary, your last request, the unfinished steps and the branch or worktree. **Continue** copies a message that picks the work back up, including what you did in the sessions you linked to it. Below it: **Claude's briefing** on demand, a note for your future self, lines of work, git (with *"last commit 4 days ago, last work with Claude today: the work in between is not in git yet"*) and the last 14 days at a glance.
+
+### 🧩 Your Codex chats, on their own page
+
+<img src="docs/images/codex.png" alt="The Codex page: where you left off in Codex with your last request, Codex's last reply, the files it changed and uncommitted changes, with Continue in Codex, Hand off to Claude and Open folder buttons, and the chats still in progress below" width="100%">
+
+The big **Codex** button at the top of the sidebar (⌘4) opens your Codex chats on a page of their own; your Claude projects stay Claude-only.
+
+- **Where you left off in Codex:** your last request, Codex's last reply, the files it changed and the folder's uncommitted changes.
+- **In progress:** chats that were interrupted, or whose last reply says something is still open (*"Safari autoplay is not tested yet"*).
+- **All chats,** grouped by project. When the same folder is also a Claude project, one click takes you to its Claude side.
+- **Continue in Codex** opens that exact chat in the Codex app. If Codex was closed, it waits for Codex to start before opening the chat.
+
+It reads both the Codex desktop app's chats and the Codex CLI's log files, read only.
+
+<img src="docs/images/codex-all.png" alt="All Codex chats grouped by project, one of them opened: its request, Codex's reply, what was left open and the files it changed" width="100%">
+
+### 🤝 Hand a Codex chat to Claude
+
+**Hand off to Claude** turns a Codex chat into a handoff note and opens a **new Claude Code session in the same folder** with the note already typed in, ready for you to send. The files are already in the folder; what Claude was missing is the story. The note carries what you asked for at the start and after, Codex's last reply, the files it changed, what was left open, the branch and the git state, and it asks Claude to check all that against the files first (and to trust the files where they disagree).
+
+<details>
+<summary>What a handoff note looks like</summary>
+
+```markdown
+I started this work in Codex and want to continue it here in Claude Code. Below is a summary of that
+Codex chat. First look at the files in this folder and the git state and compare them with the summary,
+then tell me briefly where we left off and what the next step is. Where the summary and the files
+disagree, trust the files. This session should be open in /Users/demo/code/podcast-landing; if it is
+not, stop and tell me.
+
+# Codex chat: Hero video for the landing page
+- Folder: /Users/demo/code/podcast-landing
+- Branch: main
+- Last worked on: Saturday, November 28, 2026 at 11:40 AM · 3 turns
+
+## What I asked for at the start
+> put a short muted hero video at the top of the landing page
+
+## My last request
+> show a light image instead of the video on mobile
+
+## Codex's last reply
+> On desktop the video plays muted and looped; on mobile a compressed image takes its place.
+> The poster frame for the video is still missing. Safari autoplay is not tested yet.
+
+## Files Codex changed
+- src/components/Hero.astro (changed)
+- public/hero.mp4 (added)
+- public/hero-mobile.webp (added)
+
+## Left open in the reply
+- The poster frame for the video is still missing
+- Safari autoplay is not tested yet
+```
+
+</details>
+
+The first time for a folder, Claude asks whether you trust it. The note is also copied to the clipboard and kept in `~/.nerede-kaldim/devir/`, in case Claude can't be opened.
 
 ### ✅ Unfinished, across every project
 
@@ -114,20 +177,23 @@ flowchart LR
     G["git<br/>branches · commits · uncommitted files"] --> M
     T --> A
     G --> A
+    X["Your Codex chats<br/>~/.codex, read only"] --> A
     M(("The mod<br/>inside Claude Code"))
-    A(("Nerede Kaldım<br/>app in your Dock"))
+    A(("Nerede Kaldım<br/>Mac app in your Dock"))
     M --> C["New chat<br/>already knows where you left off"]
     M --> P["Side panel<br/>/where-was-i"]
     M -- "/nerede-kaldim" --> A
     M <--> S[("~/.nerede-kaldim<br/>memory · notes · tags · links · recipes")]
     A <--> S
-    A --> V["Where you left off · Unfinished · This week<br/>Recipes · Link Map · Quick switch"]
+    A --> V["Where you left off · Unfinished · This week<br/>Recipes · Link Map · Codex"]
+    A -- "Hand off to Claude" --> N["New Claude Code session<br/>with the Codex chat's story"]
 ```
 
 1. **Reads** the end of each transcript (the files reach 80 MB, so it never loads them whole): the title, your last request, Claude's recap and the unfinished steps of its task list.
 2. **Checks the work**: which files each chat edited and which folders its commands went into, so every chat is counted in the project it actually worked on. For long sessions the app also searches the whole file with `grep` for the files Claude changed, once per file and in the background after it opens, so a session that ended with only questions still counts as the work it did earlier. A chat opened in one folder that worked on another project goes where the work went, and you can move a wrong one with *"This session doesn't belong to this project"*.
 3. **Asks git** for the branch, uncommitted files, recent commits and worktrees.
-4. **Hands Claude a short note** with the first message of a new chat, and **shows it all** in the panel and the app. Everything the two write goes to `~/.nerede-kaldim/`, which they share.
+4. **Reads Codex**, if you have it: the Codex app's own database (the chat list from a copy made in a temporary folder and deleted right after, the history opened without taking any lock), or the Codex CLI's log files when there is no database. Nothing of Codex's is ever written to.
+5. **Hands Claude a short note** with the first message of a new chat, and **shows it all** in the panel and the app. Everything the two write goes to `~/.nerede-kaldim/`, which they share.
 
 ## Commands and shortcuts
 
@@ -143,7 +209,7 @@ flowchart LR
 | ⌥⇧K | Bring the app up from anywhere, with Quick switch |
 | ⌘P | Quick switch |
 | ⌘K | Search projects |
-| ⌘1 · ⌘2 · ⌘3 | Unfinished · This week · Recipes |
+| ⌘1 · ⌘2 · ⌘3 · ⌘4 | Unfinished · This week · Recipes · Codex |
 | ⌘L | Link Map |
 | ⌘N | Write a note |
 | ⌘R | Refresh |
@@ -152,7 +218,10 @@ flowchart LR
 
 Run `/where-i-left-off:install-app` in Claude Code (or say yes when the installer offers it). Claude publishes the app from [skills/install-app/app.html](skills/install-app/app.html) as your own Claude Artifact; then click its name → **Install as app**, open **Nerede Kaldım** from the Dock and press **Start**.
 
-The app asks for **full access** to your computer. It uses it to read Claude Code's session files and run git, read-only, and writes only to `~/.nerede-kaldim/`. Give full access only to apps you trust; its whole source is [one file](skills/install-app/app.html). It also asks to show its menu bar item and to register ⌥⇧K. Claude can't show its permission dialog over a full-screen window, so while a permission is still needed the window leaves full screen by itself and can go full screen again right after. Every update of the app asks for access again.
+- **macOS only, for now.** The app reads with macOS's own tools (`sh`, `grep`, `awk`, `sqlite3`, `open`). On Windows or Linux it shows a short message and stops, without reading or changing anything.
+- **Its window fits your screen.** The first time, it opens in the middle of the screen with room around it (at most 1280 × 840, never smaller than 720 × 520). After that it keeps the size you give it; only a window that ended up partly off the screen is moved back.
+- **Full access.** The app asks for full access to your computer. It uses it to read Claude Code's session files and your Codex chats and to run git, all read-only, and writes only to `~/.nerede-kaldim/`. Give full access only to apps you trust; its whole source is [one file](skills/install-app/app.html). It also asks to show its menu bar item and to register ⌥⇧K. Every update of the app asks for access again.
+- **Full screen.** Claude can't show its permission dialog over a full-screen window, so while a permission is still needed the window leaves full screen by itself and can go full screen again right after.
 
 ## Built entirely inside Claude
 
@@ -161,33 +230,36 @@ This whole project is two things Claude already runs. Nothing to host, nothing t
 | Piece | What it is | Needs |
 |---|---|---|
 | **The mod** | A [Claude Code](https://docs.claude.com/en/docs/claude-code) plugin: the memory note, a side panel and commands, in TypeScript | Claude Code |
-| **The desktop app** | A Claude Artifact installed as an app, with permission to read files and run git | The Claude desktop app |
+| **The desktop app** | A Claude Artifact installed as an app, with permission to read files and run git | The Claude desktop app on macOS |
 
-**No MCP server. No API key. No database. No background service. No build step.**
+**No MCP server. No API key. No database of its own. No background service. No build step.**
 
 Both were made by describing them to Claude in plain language: Turkish, as it happens, over a few conversations. If your team has a workflow that lives in a dozen tabs, you may not need another integration: ask Claude to build the tool, in your own language, and it runs inside Claude.
 
 ## How it compares
 
-| | **Where I Left Off** | CLAUDE.md / notes you write | Obsidian vault setups | Memory MCP servers |
+| | **AI Savepoint** | CLAUDE.md / notes you write | Obsidian vault setups | Memory MCP servers |
 |---|---|---|---|---|
 | Setup | Paste one link to Claude | Write it and keep it current | Vault, plugin, conventions | Install and configure a server |
 | Uses the chats you already had | ✅ From day one | ❌ | ❌ | Usually only after setup |
 | Sees agent work that never reached git | ✅ Transcripts + git | Only if you wrote it down | Only if you wrote it down | Depends on the server |
+| Your Codex chats too | ✅ Read, and handed to Claude | ❌ | ❌ | Depends on the server |
 | Tags and links between work | ✅ Yours, with suggestions | ❌ | ✅ By hand | Depends on the server |
 | Something extra running | Nothing | Nothing | Obsidian | A server process |
 | Data leaves your computer | No | No | Depends on your sync | Depends on the server |
 
-They work well together: keep CLAUDE.md for how your project is built, and let Where I Left Off remember where you stopped.
+They work well together: keep CLAUDE.md for how your project is built, and let AI Savepoint remember where you stopped.
 
 ## Privacy
 
 - Everything is read on your computer. The mod and the app send nothing anywhere on their own.
 - The "where you left off" note goes to Claude only inside your own chat.
 - **Ask Claude**, **Make recipe** and **Ask Claude to write it** send a short summary of the sessions involved, only when you press them.
+- **Hand off to Claude** puts the Codex chat's note into a new Claude Code chat only when you press it, and you read it there before you send it.
+- Codex is only read. The app never writes to `~/.codex`, not even its lock files.
 - For a language other than English or Turkish, the interface's own words are sent once to be translated. Your data is not.
 - Link suggestions are worked out on your computer; nothing is sent for them.
-- Everything lives in `~/.nerede-kaldim/`: `memory/` (the mod's saved sessions), `notlar.json` (notes, pins, hidden sessions), `baglantilar.json` (tags and links), `app-data.json` (closed steps, recipes, weekly stories), `tarifler/` (recipe skills). Delete the folder and everything is forgotten.
+- Everything lives in `~/.nerede-kaldim/`: `memory/` (the mod's saved sessions), `notlar.json` (notes, pins, hidden sessions), `baglantilar.json` (tags and links), `app-data.json` (closed steps, recipes, weekly stories), `tarifler/` (recipe skills), `devir/` (handoff notes). Delete the folder and everything is forgotten.
 
 ## FAQ
 
@@ -195,6 +267,12 @@ They work well together: keep CLAUDE.md for how your project is built, and let W
 <summary><b>How do I give Claude Code memory between sessions?</b></summary>
 
 Install this plugin (paste the repository link into Claude Code and say "install this"). From then on, the first message of every new chat carries where you left off in that project, read from your earlier sessions and git. Nothing to write or maintain.
+</details>
+
+<details>
+<summary><b>Does it work with Codex?</b></summary>
+
+Yes, in the desktop app. It reads the Codex desktop app's chats and the Codex CLI's log files (in `~/.codex`, or wherever `CODEX_HOME` points), read only, and shows them on their own page. **Continue in Codex** opens a chat in the Codex app (with only the CLI, it copies `codex resume <id>` for you instead), and **Hand off to Claude** continues it in Claude Code. If you don't use Codex, the Codex button simply doesn't appear.
 </details>
 
 <details>
@@ -206,7 +284,7 @@ No. It is a Claude Code plugin and a Claude Artifact that read files already on 
 <details>
 <summary><b>How is it different from CLAUDE.md or Claude Code's own memory?</b></summary>
 
-CLAUDE.md and Claude's memory files hold what someone wrote down. Where I Left Off reads what actually happened: every chat's recap, last request and unfinished steps, plus git. It works on projects where nobody wrote anything down, and Claude doesn't need to open files to find out.
+CLAUDE.md and Claude's memory files hold what someone wrote down. AI Savepoint reads what actually happened: every chat's recap, last request and unfinished steps, plus git. It works on projects where nobody wrote anything down, and Claude doesn't need to open files to find out.
 </details>
 
 <details>
@@ -230,7 +308,7 @@ A little: the note on the first message of a new chat is a few hundred tokens. T
 <details>
 <summary><b>Which systems does it run on?</b></summary>
 
-Built and tested on macOS. The mod reads the same files on Linux. Windows is not tested yet.
+The desktop app runs on **macOS**; on Windows and Linux it shows a short message and stops. The mod is built and tested on macOS and reads the same files on Linux; Windows is not tested yet.
 </details>
 
 <details>
@@ -251,22 +329,22 @@ Issues and pull requests are welcome. `claude plugin validate .` and `claude plu
 
 <sub>Ekran görüntüleri örnek projelerle çekildi.</sub>
 
-### Claude Code için kalıcı hafıza
+### Claude Code ve Codex için kayıt noktası
 
-**Her yeni Claude Code sohbeti, o projede nerede kaldığını bilerek başlar. Nerede Kaldım uygulaması da bunu bütün projelerin için tek yerde gösterir.** Not tutman, vault kurman, MCP sunucusu ya da API anahtarı gerekmez. Bilgisayarında zaten olanı okur: önceki Claude Code sohbetlerini ve git'i.
+**Her yeni Claude Code sohbeti, o projede nerede kaldığını bilerek başlar. Nerede Kaldım uygulaması da bunu bütün projelerin için tek yerde gösterir, Codex sohbetlerini de okur ve bir Codex sohbetini tek tıkla Claude'a devreder.** Not tutman, vault kurman, MCP sunucusu ya da API anahtarı gerekmez. Bilgisayarında zaten olanı okur: Claude Code sohbetlerini, Codex sohbetlerini ve git'i.
 
 ### Tek mesajla kurulum
 
 Claude masaüstü uygulamasında **Code** sekmesini aç (ya da terminalde `claude`), bir sohbet başlat ve şunu yapıştır:
 
 ```text
-https://github.com/YildizDikme/claude-memory bunu kur
+https://github.com/YildizDikme/ai-savepoint bunu kur
 ```
 
 Claude [INSTALL.md](INSTALL.md) dosyasını okur, modu kurar, bulduğu projeleri gösterir ve istersen masaüstü uygulamasını da kurar. Kendin kurmak istersen:
 
 ```bash
-claude plugin install where-i-left-off --marketplace YildizDikme/claude-memory
+claude plugin install where-i-left-off --marketplace YildizDikme/ai-savepoint
 ```
 
 Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
@@ -275,12 +353,19 @@ Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
 
 - **Yeni sohbetler kaldığın yeri zaten bilir.** İlk mesajına kısa bir not eklenir: son çalışılan oturum, Claude'un özeti, yarım kalan adımlar, kendine bıraktığın not ve git durumu. "Nerede kalmıştık?" diye sorarsın, Claude tek bir dosya açmadan cevap verir. Her sohbet projenin hafızasına kaydedilir.
 - **Kaldığın yer, bütün projelerinde.** Uygulama bütün projelerini listeler. Birini seçince kaldığın yeri, Claude'un özetini, son isteğini ve yarım kalan adımları gösterir. **Devam et**, bağladığın oturumların özetiyle birlikte kaldığın yerden devam ettiren mesajı kopyalar.
+- **Codex sohbetlerin de.** Kenar çubuğunun üstündeki büyük **Codex** butonu (⌘4) Codex sohbetlerini ayrı bir sayfada açar. Sayfada şunlar var:
+  - Codex'te kaldığın yer, yarıda kalan ya da cevabında yarım iş bırakan sohbetler ve proje proje bütün sohbetler.
+  - **Codex'te devam et** o sohbeti Codex'te açar; Codex kapalıysa açılmasını bekler.
+  - Codex'in masaüstü uygulamasını da terminaldeki Codex CLI'ı da okur, yalnızca okuyarak.
+- **Claude'a devret.** Bir Codex sohbetini devir notuna çevirir ve aynı klasörde, not içine yazılmış yeni bir Claude Code oturumu açar. Notta neler istediğin, Codex'in son cevabı, değiştirdiği dosyalar ve yarım kalanlar var. Claude'dan önce dosyalarla karşılaştırmasını ister; göndermek sende.
 - **Yarım işler:** bütün projelerdeki tamamlanmamış adımlar tek listede, her birinin kaç gündür beklediğiyle. Claude'un oturum sonu özetlerinde "henüz denenmedi" gibi yazan yarım kalanlar da **özetten** etiketiyle eklenir. **Bitti** ve **Bırak** ile kapatırsın.
 - **Etiketler ve bağlantılar:** oturumlara etiket ekler, birbiriyle ilgili oturumları bağlarsın. Uygulama benzer işleri fark edip bağlantı **önerir**, karar sende. Ortak etiket kendiliğinden bağlantı kurmaz. **Bağlantı Haritası**'nda her oturum bir nokta, her bağlantı bir çizgi; noktaya tıklayınca oturum açılır, etikete göre filtrelenir.
 - **Tarifler:** aynı işi üç ya da daha fazla projede yaptıysan Claude bu oturumlardan bir Claude Code skill'i yazar.
 - **Bu hafta:** haftanın oturumları, projeleri, commitleri ve biten adımları; Claude'a video anlatımı ya da paylaşım için kısa bir hikâye yazdırabilirsin.
 - **Her yerden:** Claude Code'da `/nerede-kaldim` uygulamayı o projede açar. **⌥⇧K** uygulamayı her yerden Hızlı geçiş ile açar. Menü çubuğunda son projelerin durur.
 - **Her dilde:** panel ve uygulama bilgisayarının dilinde açılır. Türkçe ve İngilizce elle yazıldı; başka bir dili Claude bir kez çevirir.
+
+<img src="docs/images/codex-tr.png" alt="Codex sayfası: Codex'te kaldığın yer, son isteğin, Codex'in son cevabı, değişen dosyalar, Codex'te devam et ve Claude'a devret düğmeleri" width="100%">
 
 ### Komutlar
 
@@ -291,13 +376,17 @@ Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
 | `/biraktim <not>` | Bir dahaki sefer için not bırakır |
 | `/where-i-left-off:install-app` | Masaüstü uygulamasını kurar |
 
+### Sistem
+
+Masaüstü uygulaması **macOS**'ta çalışır; Windows ya da Linux'ta kısa bir mesaj gösterip hiçbir şeyi okumadan durur. İlk açılışta pencere ekranın ortasında, kenarlardan pay bırakarak açılır; sonra senin verdiğin boyutu korur. Tam ekrandayken izin gerekirse pencere tam ekrandan kendisi çıkar, izin verilince yeniden tam ekran yapabilirsin.
+
 ### Tamamen Claude'un içinde
 
-Bu proje, Claude'un zaten çalıştırdığı iki şeyden oluşuyor: bir **Claude Code modu** ve **uygulama olarak kurulan bir Claude Artifact**. **MCP sunucusu yok, API anahtarı yok, veritabanı yok, arka planda çalışan servis yok.** İkisi de Claude'a Türkçe anlatılarak yapıldı. Kendi iş akışın için de çoğu zaman başka bir entegrasyon kurmana gerek yok: aracı Claude'a kendi dilinde anlat, Claude'un içinde çalışsın.
+Bu proje, Claude'un zaten çalıştırdığı iki şeyden oluşuyor: bir **Claude Code modu** ve **uygulama olarak kurulan bir Claude Artifact**. **MCP sunucusu yok, API anahtarı yok, kendi veritabanı yok, arka planda çalışan servis yok.** İkisi de Claude'a Türkçe anlatılarak yapıldı. Kendi iş akışın için de çoğu zaman başka bir entegrasyon kurmana gerek yok: aracı Claude'a kendi dilinde anlat, Claude'un içinde çalışsın.
 
 ### Gizlilik
 
-Her şey bilgisayarında okunur, mod da uygulama da kendiliğinden hiçbir yere veri göndermez. "Kaldığın yer" notu Claude'a sadece kendi sohbetinin içinde gider. Brifing, tarif ve haftalık hikâye ancak sen basınca Claude'a kısa bir özet gönderir. Bağlantı önerileri bilgisayarında hesaplanır. Hafıza, notlar, etiketler, bağlantılar ve tarifler `~/.nerede-kaldim/` klasöründe durur; o klasörü silersen her şey unutulur.
+Her şey bilgisayarında okunur, mod da uygulama da kendiliğinden hiçbir yere veri göndermez. "Kaldığın yer" notu Claude'a sadece kendi sohbetinin içinde gider. Brifing, tarif ve haftalık hikâye ancak sen basınca Claude'a kısa bir özet gönderir. **Claude'a devret** notu ancak sen basınca yeni bir Claude Code sohbetine yazar, göndermeden önce okursun. Codex yalnızca okunur; `~/.codex` içine hiçbir şey yazılmaz. Bağlantı önerileri bilgisayarında hesaplanır. Hafıza, notlar, etiketler, bağlantılar, tarifler ve devir notları `~/.nerede-kaldim/` klasöründe durur; o klasörü silersen her şey unutulur.
 
 ### Kapatmak ya da kaldırmak
 
@@ -308,6 +397,6 @@ Paneldeki **Otomatik hafıza** düğmesi notu kapatır. `claude plugin uninstall
 <div align="center">
 
 Made by [Yıldız Dikme](https://github.com/YildizDikme) with Claude · MIT License<br>
-<sub>A community project, not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic.</sub>
+<sub>A community project, not affiliated with or endorsed by Anthropic or OpenAI. Claude is a trademark of Anthropic; Codex and ChatGPT are trademarks of OpenAI.</sub>
 
 </div>

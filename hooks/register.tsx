@@ -1,4 +1,4 @@
-// Where I Left Off (repo: claude-memory): memory for Claude Code. Every new chat in a project starts
+// Where I Left Off (repo: ai-savepoint): memory for Claude Code. Every new chat in a project starts
 // knowing where you left off there, read from your own earlier sessions and git
 // on this computer, and a side panel shows the same at a glance. After each of
 // Claude's turns the running chat is saved to the project's memory, so it
