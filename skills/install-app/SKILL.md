@@ -1,6 +1,6 @@
 ---
 name: install-app
-description: Builds the Nerede Kaldım (Where I Left Off) Mac app for this person from the plugin's finished app page, publishes it as their own Claude artifact with computer access, and walks them through "Install as app". Use when the person asks to install, build or set up the Nerede Kaldım / Where I Left Off app, or the AI Savepoint (formerly claude-memory) desktop app.
+description: Builds the Nerede Kaldım (Where I Left Off) desktop app (Windows, macOS, Linux) for this person from the plugin's finished app page, publishes it as their own Claude artifact with computer access, and walks them through "Install as app". Use when the person asks to install, build or set up the Nerede Kaldım / Where I Left Off app, or the AI Savepoint (formerly claude-memory) desktop app.
 ---
 
 # Install the Nerede Kaldım app
@@ -22,7 +22,7 @@ Talk to the person in their language, one short line per step.
    - `capabilities`: `{ "desktop": {}, "sample": {} }`. `desktop` lets the installed app read files, run git, show a menu bar item and register its ⌥⇧K shortcut; `sample` lets its briefing, recipes and weekly story ask Claude, only when the person presses those buttons.
 5. **Walk them through installing it** (these clicks are theirs; you cannot make them):
    1. Open the artifact you just published, click its name at the top, choose **Install as app**.
-   2. Open **Nerede Kaldım** from the Dock (or Applications › Claude Apps) and press **Start**. The first time, its window opens in the middle of the screen, sized to fit it.
+   2. Open **Nerede Kaldım** from the Dock or Applications › Claude Apps on a Mac, the Start menu on Windows, or the applications menu on Linux, and press **Start**. The first time, its window opens in the middle of the screen, sized to fit it.
    3. Allow **full access** when asked. Tell them plainly what that means: the app can read files and run commands on their computer. It uses that to read Claude Code's session files and their Codex chats and to run git, read-only, and writes only `~/.nerede-kaldim/`. It may also ask to show a menu bar item and to use ⌥⇧K. Every update of the app asks again.
    4. If the window was in full screen, it leaves full screen by itself while it asks for access (Claude can't show its permission dialog over a full-screen window) and can go full screen again right after.
 6. **Done.** Tell them `/nerede-kaldim` in Claude Code now opens the app at the project they are in, and that the app and the plugin's panel share notes, so a note left in one shows in the other.

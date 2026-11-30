@@ -6,7 +6,7 @@
 
 ### Where you left off, in every Claude Code project and every Codex chat
 
-**Every new Claude Code chat starts knowing where you left off. A Mac app shows it for all your projects at once, reads your Codex chats too, and hands a Codex chat over to Claude in one click.**<br>
+**Every new Claude Code chat starts knowing where you left off. A desktop app for Windows, macOS and Linux shows it for all your projects at once, reads your Codex chats too, and hands a Codex chat over to Claude in one click.**<br>
 No notes to keep, no vault, no MCP server, no API key. It reads what is already on your computer: your Claude Code sessions, your Codex chats and git.
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-D97757?style=flat-square)](#install-with-one-message)
@@ -262,7 +262,7 @@ flowchart LR
 
 ## The desktop app
 
-Run `/where-i-left-off:install-app` in Claude Code (or say yes when the installer offers it). Claude publishes the app from [skills/install-app/app.html](skills/install-app/app.html) as your own Claude Artifact; then click its name → **Install as app**, open **Nerede Kaldım** from the Dock (on Windows, the Start menu) and press **Start**.
+Run `/where-i-left-off:install-app` in Claude Code (or say yes when the installer offers it). Claude publishes the app from [skills/install-app/app.html](skills/install-app/app.html) as your own Claude Artifact; then click its name → **Install as app**, open **Nerede Kaldım** from the Dock (on Windows the Start menu, on Linux the applications menu) and press **Start**.
 
 - **Windows, macOS and Linux.** On a Mac the app reads with macOS's own tools (`sh`, `grep`, `awk`, `sqlite3`, `open`), and on Linux with the same scripts and Linux's own versions of those tools (`xdg-open` for links; without `sqlite3`, Codex chats come from Codex's log files). Linux needs Claude's desktop app for Linux (Ubuntu 22.04+ and Debian 12+). On Windows it lists files through the Claude app and does the rest with Windows PowerShell, which every Windows 10 and 11 has: its small read-only scripts are written to `~/.nerede-kaldim/ps/` and run from there. Shortcuts use Ctrl instead of ⌘, the settings live under the **⋯** button, and Codex chats are read from Codex's own log files (Windows has no `sqlite3` for its database). On Windows and Linux the shortcuts use Ctrl and the settings sit under the **⋯** button. Anywhere else it shows a short message and stops, without reading or changing anything.
 - **Windows and Linux are new.** Their scripts give the same results as the macOS ones on the same data (Windows: 336 real chats and Codex logs, plus a simulated Windows disk; Linux: the same chats read in Ubuntu 24.04). If something looks wrong on your system, please open an issue.
@@ -362,7 +362,7 @@ The desktop app runs on **Windows**, **macOS** and **Linux** (with Claude's desk
 <details>
 <summary><b>How do I turn it off or remove it?</b></summary>
 
-The panel's **Automatic memory** switch turns off the note. `claude plugin uninstall where-i-left-off` removes the mod; the app is removed like any app in `~/Applications/Claude Apps`. Deleting `~/.nerede-kaldim/` removes what they saved.
+The panel's **Automatic memory** switch turns off the note. `claude plugin uninstall where-i-left-off` removes the mod; the app is removed like any other app on your computer (on a Mac it is in `~/Applications/Claude Apps`). Deleting `~/.nerede-kaldim/` removes what they saved.
 </details>
 
 ## Contributing
@@ -459,7 +459,7 @@ Her şey bilgisayarında okunur, mod da uygulama da kendiliğinden hiçbir yere 
 
 ### Kapatmak ya da kaldırmak
 
-Paneldeki **Otomatik hafıza** düğmesi notu kapatır. `claude plugin uninstall where-i-left-off` modu kaldırır; uygulama `~/Applications/Claude Apps` içindeki her uygulama gibi kaldırılır.
+Paneldeki **Otomatik hafıza** düğmesi notu kapatır. `claude plugin uninstall where-i-left-off` modu kaldırır; uygulama bilgisayarındaki diğer uygulamalar gibi kaldırılır (Mac'te `~/Applications/Claude Apps` içinde durur).
 
 ---
 

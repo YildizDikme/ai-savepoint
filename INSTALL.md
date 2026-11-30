@@ -56,4 +56,4 @@ Everything is read on their computer, Codex's chats included (read only). Nothin
 claude plugin uninstall where-i-left-off
 ```
 
-The saved memory, notes, tags, links and recipes are in `~/.nerede-kaldim/`; deleting that folder removes them. The desktop app is removed like any other app, from `~/Applications/Claude Apps`.
+The saved memory, notes, tags, links and recipes are in `~/.nerede-kaldim/`; deleting that folder removes them. The desktop app is removed like any other app on their computer (on a Mac it is in `~/Applications/Claude Apps`).
