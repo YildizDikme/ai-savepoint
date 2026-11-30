@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="https://cdn.simpleicons.org/claude/D97757" height="52" alt="Claude">&nbsp;&nbsp;<img src="docs/images/handoff-arrows.svg" height="52" alt="and">&nbsp;&nbsp;<img src="docs/images/codex-mark.svg" height="52" alt="Codex">
+
 # AI Savepoint
 
 ### Where you left off, in every Claude Code project and every Codex chat
@@ -23,6 +25,31 @@ No notes to keep, no vault, no MCP server, no API key. It reads what is already 
 <sub>Screenshots use example projects.</sub>
 
 </div>
+
+## Claude Code and Codex, in one place
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 👀 See it all in one place
+
+Every Claude Code project and every Codex chat, in **one app**: where you left off in each, what is still unfinished, which files changed and what never made it into git. No more opening two apps and scrolling back through old chats to remember what you were doing.
+
+</td>
+<td width="50%" valign="top">
+
+### 🔁 Hit your limit? Switch, don't start over
+
+Codex says you've reached your limit in the middle of a task? Press **Hand off to Claude**. A new Claude Code session opens **in the same folder** with the whole story already typed in: what you asked for, what Codex did, which files it changed and what is still open. Claude checks it against the files and carries on.
+
+</td>
+</tr>
+</table>
+
+| 1. Codex stops mid-task | 2. One click | 3. Claude carries on |
+|---|---|---|
+| Your limit runs out, or you want a second opinion | **Hand off to Claude** on the chat's card | Same folder, same story, no explaining again |
 
 ## Install with one message
 
@@ -332,6 +359,15 @@ Issues and pull requests are welcome. `claude plugin validate .` and `claude plu
 ### Claude Code ve Codex için kayıt noktası
 
 **Her yeni Claude Code sohbeti, o projede nerede kaldığını bilerek başlar. Nerede Kaldım uygulaması da bunu bütün projelerin için tek yerde gösterir, Codex sohbetlerini de okur ve bir Codex sohbetini tek tıkla Claude'a devreder.** Not tutman, vault kurman, MCP sunucusu ya da API anahtarı gerekmez. Bilgisayarında zaten olanı okur: Claude Code sohbetlerini, Codex sohbetlerini ve git'i.
+
+### Claude Code ve Codex, tek yerde
+
+- **👀 Hepsini tek yerde gör.** Bütün Claude Code projelerin ve bütün Codex sohbetlerin **tek bir uygulamada**: her birinde nerede kaldığın, nelerin yarım kaldığı, hangi dosyaların değiştiği ve neyin henüz git'e girmediği. İki uygulama açıp eski sohbetlerde ne yaptığını aramana gerek kalmaz.
+- **🔁 Limitin mi doldu? Baştan başlama, geç.** Codex işin ortasında limitin dolduğunu mu söyledi? **Claude'a devret**'e bas. Aynı klasörde yeni bir Claude Code oturumu açılır ve bütün hikâye içine yazılı gelir: ne istediğin, Codex'in ne yaptığı, hangi dosyaları değiştirdiği ve neyin yarım kaldığı. Claude bunu dosyalarla karşılaştırır ve kaldığın yerden devam eder.
+
+| 1. Codex işin ortasında durur | 2. Tek tık | 3. Claude devam eder |
+|---|---|---|
+| Limitin doldu ya da ikinci bir görüş istiyorsun | Sohbetin kartında **Claude'a devret** | Aynı klasör, aynı hikâye, baştan anlatmak yok |
 
 ### Tek mesajla kurulum
 
