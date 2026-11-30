@@ -59,6 +59,11 @@ Open the **Code** tab in the Claude desktop app (or `claude` in a terminal), sta
 https://github.com/YildizDikme/ai-savepoint install this
 ```
 
+> [!CAUTION]
+> **Install it from inside Claude Code, by giving Claude this link.** The desktop app is a Claude **Artifact**: Claude publishes it for you as your own app, which only works from the **Code** tab of the Claude desktop app. Downloading or cloning the repository by hand does not set up the app, and a terminal `claude` installs the mod only.
+>
+> **What it keeps track of today:** your **Claude Code** sessions and your **Codex** chats, on their own and as you work. Regular chats in claude.ai, the Claude app's Chat tab or ChatGPT are not included yet.
+
 That's it. Claude reads [INSTALL.md](INSTALL.md), installs the plugin, shows you which of your projects it found, and offers to set up the desktop app. Open a new chat in any project and ask *"where did we leave off?"*, or type `/nerede-kaldim` to open the app right at that project.
 
 <details>
@@ -378,6 +383,11 @@ Claude masaüstü uygulamasında **Code** sekmesini aç (ya da terminalde `claud
 ```text
 https://github.com/YildizDikme/ai-savepoint bunu kur
 ```
+
+> [!CAUTION]
+> **Dikkat: Claude Code'un içinden, Claude'a bu linki vererek kur.** Masaüstü uygulaması bir Claude **Artifact**'i: Claude onu senin için kendi uygulaman olarak yayınlıyor, bu da yalnızca Claude masaüstü uygulamasının **Code** sekmesinden olur. Repoyu elle indirmek ya da klonlamak uygulamayı kurmaz; terminaldeki `claude` yalnızca modu kurar.
+>
+> **Şu an neyi kaydediyor:** **Claude Code** oturumlarını ve **Codex** sohbetlerini, sen çalıştıkça kendiliğinden. claude.ai'deki, Claude uygulamasının Sohbet sekmesindeki ya da ChatGPT'deki normal sohbetler henüz dahil değil.
 
 Claude [INSTALL.md](INSTALL.md) dosyasını okur, modu kurar, bulduğu projeleri gösterir ve istersen masaüstü uygulamasını da kurar. Kendin kurmak istersen:
 
