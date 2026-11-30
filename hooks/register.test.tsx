@@ -1,9 +1,10 @@
+import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { Snapshot } from '../types'
 
 import { ago, checkTranslation, translationRequest, wordsFor, writtenLang } from './i18n'
-import { judgeWork, parseTail, workFolders } from './scan'
+import { baseName, encodeProject, judgeWork, normPath, parseTail, toKey, touchScriptWindows, workFolders } from './scan'
 import type { Touched } from './scan'
 import { mergeSessions } from './store'
 import { memoryNote, workstreams } from './text'
@@ -450,4 +451,177 @@ test('/nerede-kaldim opens the panel when the desktop app is not installed', asy
   await $.command.run({ command: 'nerede-kaldim', args: '' })
   expect(seen.writes.some(w => w.path === '/Users/me/.nerede-kaldim/ac.json')).toBe(true)
   expect(seen.paneOpened).toBe(true)
+})
+
+// ---------------------------------------------------------------- Windows
+
+test('on Windows every path takes the desktop app’s one form, and a macOS path is left as it is', async () => {
+  expect(normPath(String.raw`C:\Users\x\proj`)).toBe('C:/Users/x/proj')
+  expect(normPath('c:\\Users\\x\\proj\\')).toBe('C:/Users/x/proj')
+  expect(normPath(String.raw`C:\Users\x\proj\..\other\.\src`)).toBe('C:/Users/x/other/src')
+  expect(normPath('C:/Users/x/proj/')).toBe('C:/Users/x/proj')
+  expect(normPath('C:\\')).toBe('C:/')
+  expect(normPath(String.raw`\\server\share\proj`)).toBe('//server/share/proj')
+  // A Git Bash path, only on Windows.
+  expect(toKey('/c/Users/x/proj', true)).toBe('C:/Users/x/proj')
+  expect(toKey('/c/Users/x/proj', false)).toBe('/c/Users/x/proj')
+  expect(toKey('/tmp/x', true)).toBe('/tmp/x')
+  // macOS paths do not change, odd ones included.
+  for (const p of ['/Users/me/my-app', '/Users/me/my-app/', '/Users/me/a\\b', '/Users/me/../x', '/Volumes/C:/x']) expect(normPath(p)).toBe(p)
+  // Claude Code's project folder and the memory file's name are the same in either form.
+  expect(encodeProject(String.raw`C:\Users\x\proj`)).toBe('C--Users-x-proj')
+  expect(encodeProject(normPath(String.raw`C:\Users\x\proj`))).toBe('C--Users-x-proj')
+  expect(baseName('C:\\Users\\x\\proj\\')).toBe('proj')
+  expect(baseName('/Users/me/my-app')).toBe('my-app')
+})
+
+test('on Windows a mentioned file reads as its name alone', async () => {
+  const rows = [
+    String.raw`{"type":"last-prompt","lastPrompt":"@\"C:\\Users\\me\\Downloads\\kayit 1.mov\" ve @C:\\Users\\me\\notlar.txt bak","sessionId":"s"}`,
+    '{"type":"user","uuid":"u0","timestamp":"2026-11-19T08:00:00.000Z","gitBranch":"main","message":{"role":"user","content":"önce"}}',
+  ]
+  expect(parseTail(rows.join('\n'), true).lastPrompt).toBe('[kayit 1.mov] ve [notlar.txt] bak')
+})
+
+test('on Windows the folders a session worked in are read from Windows paths', async () => {
+  const home = 'C:/Users/y'
+  // As the transcript's JSON holds a command: backslashes doubled, quotes escaped.
+  expect(workFolders(String.raw`cd C:\\Users\\y\\proje\\a && npm test`, home)).toEqual(['C:/Users/y/proje/a'])
+  expect(workFolders(String.raw`cd \"C:\\Users\\y\\My Projects\\c\" && npm test`, home)).toEqual(['C:/Users/y/My Projects/c'])
+  expect(workFolders('cd /c/Users/y/proje/b && git status', home)).toEqual(['C:/Users/y/proje/b'])
+  expect(workFolders('cd ~/proje/a; ls', home)).toEqual(['C:/Users/y/proje/a'])
+  expect(workFolders('git -C C:/Users/y/proje/b log -1', home)).toEqual(['C:/Users/y/proje/b'])
+  expect(workFolders(String.raw`Set-Location -Path 'D:\\code\\x'; npm test`, home)).toEqual(['D:/code/x'])
+  expect(workFolders(String.raw`cd /d C:\\Users\\nina\\proje`, home)).toEqual(['C:/Users/nina/proje'])
+  expect(workFolders('du -sh ~/proje/a ~/AppData/Local/Temp', home)).toEqual([])
+
+  const root = 'C:/Users/y/proje/a'
+  const elsewhere: Touched = { size: 1, edits: [['C:/Users/y/proje/b/x.ts', 4]], cmds: [['C:/Users/y/proje/b', 3]] }
+  expect(judgeWork(elsewhere, root, home).away).toBe('C:/Users/y/proje/b')
+  // Letter case does not count on Windows, and AppData is bookkeeping.
+  const here: Touched = {
+    size: 1,
+    edits: [['c:/users/y/proje/a/x.ts', 1], ['C:/Users/y/AppData/Local/Temp/t.txt', 9]],
+    cmds: [['C:/Users/y/proje/b', 3]],
+  }
+  const v = judgeWork(here, root, home)
+  expect(v.away).toBe(null)
+  expect(v.insideEdits).toBe(1)
+})
+
+test('the Windows touch script is one line with no double quote, and finds what the sh one finds', async () => {
+  const script = touchScriptWindows(['C:/Users/me/.claude/projects/C--Users-me-a/s.jsonl', "C:/Users/O'Neil/x.jsonl"])
+  expect(script.includes('"')).toBe(false)
+  expect(script.includes('\n')).toBe(false)
+  expect(script).toContain("@('C:/Users/me/.claude/projects/C--Users-me-a/s.jsonl','C:/Users/O''Neil/x.jsonl')")
+  // The pattern it hands .NET reads the same in JavaScript.
+  const pattern = /\[regex\]'([^']+)'/.exec(script)?.[1] ?? ''
+  const text = [
+    String.raw`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"replace_all":false,"file_path":"C:\\Users\\me\\a\\x.ts","old_string":"a"}}]}}`,
+    String.raw`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cd \"C:\\Users\\me\\My a\" && npm test","description":"t"}}]}}`,
+    String.raw`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"C:\\Users\\me\\b\\y.ts"}}]}}`,
+  ].join('\n')
+  const lines = [...text.matchAll(new RegExp(pattern, 'g'))].map(m => (m[1] !== undefined ? `E ${m[1]}` : `B ${m[2]}`))
+  expect(lines).toEqual([String.raw`E C:\\Users\\me\\a\\x.ts`, String.raw`B cd \"C:\\Users\\me\\My a\" && npm test`])
+  expect(workFolders(lines[1]!.slice(2), 'C:/Users/me')).toEqual(['C:/Users/me/My a'])
+})
+
+/**
+ * A Windows computer beneath the plugin: Claude Code in C:\Users\me, the chat in
+ * C:\Users\me\my-app. The kit runs on this computer, where C:/… is no absolute
+ * path and reaches a hook under the working directory: `win` takes that off.
+ */
+function windowsWorld(on: On) {
+  const win = (p: string) => p.slice(Math.max(0, p.indexOf('C:/')))
+  const seen = { writes: new Map<string, string>(), runs: [] as { argv: readonly string[]; cwd?: string }[], listed: [] as string[], paneOpened: false }
+  mock.env(on, { USERPROFILE: String.raw`C:\Users\me` })
+  on('session.info', () => ({ value: { platform: 'windows' as const, transcriptPath: String.raw`C:\Users\me\.claude\projects\C--Users-me-my-app\now.jsonl` } }))
+  on('session.cwd', () => ({ value: String.raw`C:\Users\me\my-app` }))
+  on('session.id', () => ({ value: 'now' }))
+  on('session.turns', () => ({ value: 0 }))
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'x' } }))
+  on('ui.open', () => {
+    seen.paneOpened = true
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', (_, e) => {
+    seen.runs.push({ argv: e.argv, cwd: e.init?.cwd === undefined ? undefined : win(e.init.cwd) })
+    const isPs = e.argv[0] === 'powershell'
+    // What Windows PowerShell answers for the file its script names: an edit and a cd, as the JSON holds them.
+    const named = /@\('([^']+)'\)/.exec(String(e.argv.at(-1)))?.[1] ?? ''
+    const stdout = isPs
+      ? [`@@F ${named}`, String.raw`E C:\\Users\\me\\my-app\\src\\kayit.ts`, String.raw`B cd C:\\Users\\me\\my-app && npm test`, ''].join('\r\n')
+      : ''
+    return { value: { exitCode: isPs ? 0 : 128, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const old = [
+    '{"type":"custom-title","customTitle":"Windows ses kaydı","sessionId":"old"}',
+    '{"parentUuid":null,"isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__ccd_turn__wrap_up","input":{"recap":"Mikrofon düzeldi."}}]},"type":"assistant","uuid":"a1","timestamp":"2026-11-25T08:00:00.000Z","gitBranch":"HEAD"}',
+  ].join('\n')
+  const dir = (name: string) => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })
+  const file = (name: string, size: number) => ({ name, kind: 'file' as const, size, mtimeMs: NOW - DAY, isLink: false })
+  on('fs.list', (_, e) => {
+    const path = win(e.path)
+    seen.listed.push(path)
+    if (path === 'C:/Users/me/.claude/projects') return { value: [dir('c--Users-me-my-app'), dir('C--Users-me-other')] }
+    if (path === 'C:/Users/me/.claude/projects/c--Users-me-my-app') return { value: [file('old.jsonl', old.length), file('now.jsonl', 10)] }
+    return { value: [] }
+  })
+  on('fs.read', (_, e) => {
+    if (win(e.path) === 'C:/Users/me/.claude/projects/c--Users-me-my-app/old.jsonl') return { value: old }
+    throw new Error('missing')
+  })
+  on('fs.write', (_, e) => {
+    seen.writes.set(win(e.path), e.text)
+    return { value: undefined }
+  })
+  return seen
+}
+
+test('on Windows the memory is read from Claude Code’s folders and kept under the desktop app’s key', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const seen = windowsWorld(on)
+  const context: (readonly string[] | undefined)[] = []
+  on('prompt.submit', (_, e) => {
+    context.push(e.context)
+    return { text: e.text, context: e.context }
+  })
+
+  await $.prompt.submit({ text: 'nerede kalmıştık?', wait: false, origin: { kind: 'composer' } })
+
+  const note = context[0]?.find(c => c.includes('Where the user left off')) ?? ''
+  expect(note).toContain('Project: my-app (C:/Users/me/my-app)')
+  expect(note).toContain('Last working session: "Windows ses kaydı"')
+  expect(note).toContain('Mikrofon düzeldi.')
+  // Nothing went to sh, which Windows does not have; git ran in the chat's folder.
+  expect(seen.runs.some(r => r.argv[0] === 'sh' || r.argv[0] === '/bin/sh')).toBe(false)
+  expect(seen.runs.find(r => r.argv[0] === 'git')?.cwd).toBe('C:/Users/me/my-app')
+  expect(seen.listed).toContain('C:/Users/me/.claude/projects')
+  const ps = seen.runs.find(r => r.argv[0] === 'powershell')
+  expect(String(ps?.argv.at(-1))).toContain("'C:/Users/me/.claude/projects/c--Users-me-my-app/old.jsonl'")
+
+  // The memory file keeps its name; its key is the desktop app's form; the session worked here.
+  const memory = JSON.parse(seen.writes.get('C:/Users/me/.nerede-kaldim/memory/C--Users-me-my-app.json') ?? '{}') as { key?: string; sessions?: { id: string; insideWork: boolean }[] }
+  expect(memory.key).toBe('C:/Users/me/my-app')
+  expect(memory.sessions?.map(c => [c.id, c.insideWork])).toEqual([['old', true]])
+  // What it touched is kept by the transcript's path in the same form.
+  const touched = JSON.parse(seen.writes.get('C:/Users/me/.nerede-kaldim/mod-touched.json') ?? '{}') as Record<string, Touched>
+  expect(touched['C:/Users/me/.claude/projects/c--Users-me-my-app/old.jsonl']).toEqual({
+    size: expect.any(Number),
+    edits: [['C:/Users/me/my-app/src/kayit.ts', 1]],
+    cmds: [['C:/Users/me/my-app', 1]],
+  })
+  expect([...seen.writes.keys()].every(p => p.startsWith('C:/Users/me/.nerede-kaldim/'))).toBe(true)
+})
+
+test('/nerede-kaldim on Windows writes the project for the app and opens the panel', async ($, on) => {
+  on('clock.now', () => ({ value: NOW }))
+  const seen = windowsWorld(on)
+  const out = await $.command.run({ command: 'nerede-kaldim', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(JSON.parse(seen.writes.get('C:/Users/me/.nerede-kaldim/ac.json') ?? '{}')).toEqual({ key: 'C:/Users/me/my-app', at: NOW })
+  expect(seen.runs.some(r => r.argv[0] === '/bin/sh')).toBe(false)
+  expect(seen.paneOpened).toBe(true)
+  expect(out.text).toContain('Start menu')
 })

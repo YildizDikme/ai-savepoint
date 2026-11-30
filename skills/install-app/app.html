@@ -70,6 +70,7 @@ kbd { font: 11px var(--font); color: var(--fg-3); border: 1px solid var(--line-s
 .app { display: grid; grid-template-columns: 272px minmax(0, 1fr); height: 100%; }
 .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .side-top { height: 60px; flex: none; }
+html.win .side-top { height: 14px; }
 .search { margin: 0 12px 10px; display: flex; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; height: 30px; color: var(--fg-3); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--fg); }
 .search input::placeholder { color: var(--fg-3); }
@@ -531,7 +532,7 @@ while IFS= read -r d; do
       o=$(git -C "$d" remote 2>/dev/null | head -n 1)
       [ -n "$o" ] && r=$(git -C "$d" remote get-url "$o" 2>/dev/null)
     fi
-    n=$(git -C "$d" status --porcelain 2>/dev/null | head -n 1 | wc -l | tr -d ' ')
+    n=$(git --no-optional-locks -C "$d" status --porcelain 2>/dev/null | head -n 1 | wc -l | tr -d ' ')
     printf '%s\t1\t%s\t%s\n' "$d" "$r" "$n"
   else
     printf '%s\t0\t\t0\n' "$d"
@@ -544,8 +545,8 @@ done
 cd "$D" || exit 3
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "@@NOGIT"; exit 0; }
 echo "@@BRANCH"; git branch --show-current 2>/dev/null
-echo "@@STATUS"; git status --porcelain 2>/dev/null | head -n 400
-echo "@@COUNT"; git status --porcelain 2>/dev/null | wc -l | tr -d ' '
+echo "@@STATUS"; git --no-optional-locks status --porcelain 2>/dev/null | head -n 400
+echo "@@COUNT"; git --no-optional-locks status --porcelain 2>/dev/null | wc -l | tr -d ' '
 echo "@@LOG"; git log -5 --format='%h%x09%ct%x09%s' 2>/dev/null
 echo "@@DAYS"; git log --all --since='15 days ago' --format='%ct' 2>/dev/null
 echo "@@WT"
@@ -553,7 +554,7 @@ git worktree list --porcelain 2>/dev/null | while IFS= read -r l; do
   case "$l" in
     "worktree "*)
       p="${l#worktree }"
-      n=$(git -C "$p" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+      n=$(git --no-optional-locks -C "$p" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
       t=$(git -C "$p" log -1 --format=%ct 2>/dev/null)
       printf 'W\t%s\t%s\t%s\n' "$n" "$t" "$p" ;;
     "branch "*) printf 'B\t%s\n' "${l#branch refs/heads/}" ;;
@@ -708,6 +709,28 @@ while IFS= read -r f; do
 done
 </script>
 
+<!-- Live refresh: sizes and times only (stat), no file is opened. -->
+<script type="text/plain" id="sh-watch">
+P="$H/.claude/projects"
+N="$H/.nerede-kaldim"
+C="${CODEX_HOME:-$H/.codex}"
+sig() { awk '{ n++; s += $2; if ($1 > m) m = $1 } END { printf "%s %d %d %.0f\n", t, n, m, s }' t="$1"; }
+{
+  [ -d "$P" ] && find "$P" -mindepth 2 -maxdepth 2 -name '*.jsonl' ! -path '*-claude-spares-*' -exec stat -f '%m %z' {} + 2>/dev/null
+  [ -d "$N/memory" ] && find "$N/memory" -maxdepth 1 -name '*.json' -exec stat -f '%m %z' {} + 2>/dev/null
+  for f in "$N/notlar.json" "$N/mod-touched.json"; do [ -f "$f" ] && stat -f '%m %z' "$f"; done
+} | sig '@@C'
+{
+  db=''
+  for f in "$C"/state_*.sqlite; do [ -f "$f" ] && db=1; done
+  if [ -n "$db" ]; then
+    for f in "$C"/state_*.sqlite* "$C"/thread_history_*.sqlite*; do [ -f "$f" ] && stat -f '%m %z' "$f"; done
+  elif [ -d "$C/sessions" ]; then
+    find "$C/sessions" -name 'rollout-*.jsonl' -exec stat -f '%m %z' {} + 2>/dev/null
+  fi
+} | sig '@@X'
+</script>
+
 <script type="text/plain" id="sh-codex-git">
 while IFS= read -r d; do
   [ -n "$d" ] || continue
@@ -721,17 +744,195 @@ while IFS= read -r d; do
 done
 </script>
 
+<!-- Windows: the same jobs in Windows PowerShell 5.1 (read only; written to ~/.nerede-kaldim/ps/ and run from there). -->
+<script type="text/plain" id="ps-head">
+$ErrorActionPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
+$U8 = New-Object System.Text.UTF8Encoding $false
+try { [Console]::OutputEncoding = $U8 } catch {}
+$si = [Console]::OpenStandardInput(); $ms = New-Object System.IO.MemoryStream; $si.CopyTo($ms)
+$LINES = @(($U8.GetString($ms.ToArray())) -split "`r?`n" | Where-Object { $_ -ne '' })
+$SB = New-Object System.Text.StringBuilder
+function W([string]$s) { [void]$SB.Append($s); [void]$SB.Append("`n") }
+function First($x) { return [string](@($x) | Select-Object -First 1) }
+try {
+</script>
+<script type="text/plain" id="ps-end">
+} catch { W ('@@ERR ' + $_.Exception.Message) }
+$b = $U8.GetBytes($SB.ToString()); $so = [Console]::OpenStandardOutput(); $so.Write($b, 0, $b.Length); $so.Flush()
+</script>
+<script type="text/plain" id="ps-tail">
+foreach ($f in $LINES) { try {
+  if (-not [System.IO.File]::Exists($f)) { continue }
+  $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')
+  try {
+    $len = $fs.Length; $n = [int][Math]::Min($len, 600000)
+    [void]$fs.Seek($len - $n, 'Begin')
+    $buf = New-Object byte[] $n; $r = 0
+    while ($r -lt $n) { $k = $fs.Read($buf, $r, $n - $r); if ($k -le 0) { break }; $r += $k }
+  } finally { $fs.Close() }
+  $t = $U8.GetString($buf, 0, $r).Replace("`r", '')
+  $i = $t.IndexOf("`n"); if ($i -ge 0) { $t = $t.Substring($i + 1) } else { $t = '' }
+  W ('@@F ' + $f)
+  if ($t.Length) { [void]$SB.Append($t); if (-not $t.EndsWith("`n")) { [void]$SB.Append("`n") } }
+  W '@@E'
+} catch {} }
+</script>
+<script type="text/plain" id="ps-deep">
+$rx = New-Object System.Text.RegularExpressions.Regex '"name":"(Edit|Write|MultiEdit|NotebookEdit)","input":\{[^{}]{0,250}"(file_path|notebook_path)":"([^"]+)"'
+foreach ($f in $LINES) { try {
+  if (-not [System.IO.File]::Exists($f)) { continue }
+  W ('@@F ' + $f)
+  $h = @{}
+  $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); $sr = New-Object System.IO.StreamReader($fs, $U8)
+  try {
+    while ($null -ne ($l = $sr.ReadLine())) {
+      if ($l.IndexOf('"input":{') -lt 0) { continue }
+      foreach ($m in $rx.Matches($l)) { $p = $m.Groups[3].Value; if ($h.ContainsKey($p)) { $h[$p] += 1 } else { $h[$p] = 1 } }
+    }
+  } finally { $sr.Close() }
+  $h.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 300 | ForEach-Object { W ([string]$_.Value + ' ' + $_.Key) }
+} catch {} }
+</script>
+<script type="text/plain" id="ps-roots">
+foreach ($d in $LINES) { try {
+  $e = $d
+  while ($e -and -not [System.IO.Directory]::Exists($e)) { $p = [System.IO.Path]::GetDirectoryName($e); if (-not $p -or $p -eq $e) { $e = ''; break }; $e = $p }
+  $t = ''; $c = ''
+  if ($e) {
+    $t = First (& git -C $e rev-parse --show-toplevel 2>$null)
+    $c = First (& git -C $e rev-parse --path-format=absolute --git-common-dir 2>$null)
+  }
+  W ($d + "`t" + $e + "`t" + $t + "`t" + $c)
+} catch {} }
+</script>
+<script type="text/plain" id="ps-info">
+foreach ($d in $LINES) { try {
+  if ([System.IO.Directory]::Exists($d)) {
+    $r = First (& git -C $d remote get-url origin 2>$null)
+    if (-not $r) { $o = First (& git -C $d remote 2>$null); if ($o) { $r = First (& git -C $d remote get-url $o 2>$null) } }
+    $s = First (& git --no-optional-locks -C $d status --porcelain 2>$null)
+    $n = 0; if ($s) { $n = 1 }
+    W ($d + "`t1`t" + $r + "`t" + $n)
+  } else { W ($d + "`t0`t`t0") }
+} catch {} }
+</script>
+<script type="text/plain" id="ps-git">
+$D = ''; if ($LINES.Count) { $D = $LINES[0] }
+if (-not $D -or -not [System.IO.Directory]::Exists($D)) { W '@@MISSING' }
+elseif ((First (& git -C $D rev-parse --is-inside-work-tree 2>$null)) -ne 'true') { W '@@NOGIT' }
+else {
+  W '@@BRANCH'; W (First (& git -C $D branch --show-current 2>$null))
+  $st = @(& git --no-optional-locks -C $D status --porcelain 2>$null)
+  W '@@STATUS'; $st | Select-Object -First 400 | ForEach-Object { W $_ }
+  W '@@COUNT'; W ([string]$st.Count)
+  W '@@LOG'; & git -C $D log -5 '--format=%h%x09%ct%x09%s' 2>$null | ForEach-Object { W $_ }
+  W '@@DAYS'; & git -C $D log --all '--since=15 days ago' '--format=%ct' 2>$null | ForEach-Object { W $_ }
+  W '@@WT'
+  foreach ($l in @(& git -C $D worktree list --porcelain 2>$null)) {
+    if ($l.StartsWith('worktree ')) {
+      $p = $l.Substring(9)
+      $n = @(& git --no-optional-locks -C $p status --porcelain 2>$null).Count
+      $t = First (& git -C $p log -1 '--format=%ct' 2>$null)
+      W ("W`t" + $n + "`t" + $t + "`t" + $p)
+    } elseif ($l.StartsWith('branch ')) { W ("B`t" + $l.Substring(7).Replace('refs/heads/', '')) }
+    elseif ($l -eq 'detached') { W "B`t" }
+  }
+}
+</script>
+<script type="text/plain" id="ps-week">
+$se = ([string]$LINES[0]).Split("`t")
+foreach ($d in @($LINES | Select-Object -Skip 1)) { try {
+  if (-not [System.IO.Directory]::Exists($d)) { continue }
+  $n = @(& git -C $d log --all ('--since=' + $se[0]) ('--until=' + $se[1]) '--format=%h' 2>$null).Count
+  W ($d + "`t" + $n)
+} catch {} }
+</script>
+<script type="text/plain" id="ps-codexgit">
+foreach ($d in $LINES) { try {
+  $ok = $false
+  if ([System.IO.Directory]::Exists($d)) { $ok = ((First (& git -C $d rev-parse --is-inside-work-tree 2>$null)) -eq 'true') }
+  if ($ok) {
+    $n = @(& git --no-optional-locks -C $d status --porcelain 2>$null).Count
+    $b = First (& git -C $d branch --show-current 2>$null)
+    W ($d + "`t1`t" + $n + "`t" + $b)
+  } else { W ($d + "`t0`t0`t") }
+} catch {} }
+</script>
+<script type="text/plain" id="ps-rollout">
+$rx = New-Object System.Text.RegularExpressions.Regex '\*\*\* (Add|Update|Delete) File: (?:[^\\"]|\\\\)+'
+$ep = New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc)
+foreach ($f in $LINES) { try {
+  if (-not [System.IO.File]::Exists($f)) { continue }
+  $fi = New-Object System.IO.FileInfo $f
+  W ("@@F`t" + [long][Math]::Floor(($fi.LastWriteTimeUtc - $ep).TotalSeconds) + "`t" + $f)
+  $u = New-Object 'System.Collections.Generic.List[string]'; $tk = New-Object 'System.Collections.Generic.List[string]'; $a = New-Object 'System.Collections.Generic.List[string]'
+  $pc = @{}; $first = $true
+  $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); $sr = New-Object System.IO.StreamReader($fs, $U8)
+  try {
+    while ($null -ne ($l = $sr.ReadLine())) {
+      if ($first) { $first = $false; if ($l.Length -lt 500000) { W '@@META'; W $l }; continue }
+      if ($l.IndexOf('*** ') -ge 0) { foreach ($m in $rx.Matches($l)) { $k = $m.Value.Substring(4).Replace('\\', '\'); if ($pc.ContainsKey($k)) { $pc[$k] += 1 } else { $pc[$k] = 1 } } }
+      if ($l.Length -gt 300000) { continue }
+      if ($l.Contains('"type":"message"')) {
+        if ($l.Contains('"role":"user"')) { $u.Add($l); if ($u.Count -gt 60) { $u.RemoveAt(0) }; continue }
+        if ($l.Contains('"role":"assistant"')) { $a.Add($l); if ($a.Count -gt 3) { $a.RemoveAt(0) }; continue }
+      }
+      if ($l.Contains('"type":"task_started"') -or $l.Contains('"type":"task_complete"') -or $l.Contains('"type":"turn_aborted"')) { $tk.Add($l); if ($tk.Count -gt 150) { $tk.RemoveAt(0) } }
+    }
+  } finally { $sr.Close() }
+  W '@@USER'; foreach ($x in $u) { W $x }
+  W '@@TASK'; foreach ($x in $tk) { W $x }
+  W '@@ASSIST'; foreach ($x in $a) { W $x }
+  W '@@PATCH'; foreach ($k in $pc.Keys) { W ([string]$pc[$k] + "`t" + $k) }
+} catch {} }
+</script>
+<script type="text/plain" id="ps-open">
+$mode = ''; if ($LINES.Count) { $mode = $LINES[0] }
+function Go([string]$u) { try { Start-Process -FilePath $u -ErrorAction Stop; return $true } catch { W ('@@FAIL ' + $_.Exception.Message); return $false } }
+if ($mode -eq 'claude') {
+  if (-not [System.IO.Directory]::Exists($LINES[1])) { W '@@NOFOLDER' } else { [void](Go $LINES[2]) }
+} elseif ($mode -eq 'codex') {
+  $u = 'codex://'; if ($LINES.Count -gt 1) { $u = $LINES[1] }
+  $up = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'Codex' -and $_.MainWindowHandle -ne 0 }).Count -gt 0
+  if (Go $u) {
+    if ($up) { W '@@READY 1' }
+    elseif ($LINES.Count -gt 1) { Start-Sleep -Seconds 5; [void](Go $u); W '@@READY 0' }
+  }
+}
+</script>
+
 <script id="core">
 /* Everything that reads the computer. No DOM in here. */
 var Core = (function () {
-  var D = null, HOME = '', BASE = '', SH = {};
-  var recs = [], memories = [], roots = {}, infoByKey = {}, scanFiles = {}, scanMems = [];
+  var D = null, HOME = '', BASE = '', SH = {}, IS_WIN = false;
+  var recs = [], memories = [], roots = {}, infoByKey = {}, infoAt = 0, scanFiles = {}, scanMems = [];
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var shq = function (s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; };
   var enc = function (p) { return p.replace(/[^a-zA-Z0-9]/g, '-'); };
   var baseName = function (p) { var s = String(p).replace(/\/+$/, '').split('/'); return s[s.length - 1] || p; };
-  var dirOf = function (p) { var q = String(p).replace(/\/+$/, ''); var i = q.lastIndexOf('/'); return i <= 0 ? '/' : q.slice(0, i); };
-  function norm(p) { var out = []; String(p).split('/').forEach(function (s) { if (!s || s === '.') return; if (s === '..') out.pop(); else out.push(s); }); return '/' + out.join('/'); }
+  var dirOf = function (p) { var q = String(p).replace(/\/+$/, ''); var i = q.lastIndexOf('/'); if (i <= 0) return '/'; var d = q.slice(0, i); return IS_WIN && /^[A-Za-z]:$/.test(d) ? d + '/' : d; };
+  /* On Windows every path is kept as C:/Users/x/...: one kind of slash and an upper-case drive
+     letter, whether it came from Claude Code (C:\Users\x), git (C:/Users/x) or Git Bash (/c/Users/x).
+     On macOS paths pass through untouched. */
+  function slash(p) {
+    p = String(p == null ? '' : p);
+    if (!IS_WIN) return p;
+    p = p.replace(/\\/g, '/');
+    var m = /^\/([a-zA-Z])(\/|$)/.exec(p); if (m) p = m[1] + ':' + p.slice(2);
+    if (/^[a-z]:/.test(p)) p = p[0].toUpperCase() + p.slice(1);
+    return p;
+  }
+  var isAbs = function (p) { return IS_WIN ? /^[A-Za-z]:\//.test(String(p)) : String(p)[0] === '/'; };
+  var nat = function (p) { return IS_WIN ? String(p).replace(/\//g, '\\') : String(p); };
+  function norm(p) {
+    p = slash(p); var pre = '';
+    if (IS_WIN) { var m = /^([A-Za-z]:)(\/|$)/.exec(p); if (m) { pre = m[1].toUpperCase(); p = p.slice(2); } }
+    var out = []; p.split('/').forEach(function (s) { if (!s || s === '.') return; if (s === '..') out.pop(); else out.push(s); });
+    return pre + '/' + out.join('/');
+  }
+  /* A project key as the app keeps it: on Windows normalized, elsewhere as given. */
+  var keyOf = function (p) { if (!IS_WIN || !p) return p; var q = slash(p); return isAbs(q) ? norm(q) : q; };
   function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   var msg = function (e) { return String((e && e.message) || e || ''); };
   var retryable = function (e) { return /^(EPERM|ENOTSUP)/.test(msg(e)); };
@@ -763,10 +964,20 @@ var Core = (function () {
     await retry(function () { return D.fs.writeFile(full, text, 'utf8'); });
   }
   function excluded(p) {
+    if (IS_WIN) return excludedWin(p);
     if (!p || p[0] !== '/' || p === '/' || p === HOME) return true;
     if (p.indexOf(HOME + '/') !== 0 && p.indexOf('/Volumes/') !== 0) return true;
     var bad = ['/Library', '/.claude', '/.nerede-kaldim', '/.Trash', '/.cache', '/.npm', '/.nvm', '/.cargo', '/.local'];
     for (var i = 0; i < bad.length; i++) { var b = HOME + bad[i]; if (p === b || p.indexOf(b + '/') === 0) return true; }
+    return false;
+  }
+  /* Windows: anything on any drive except the system's own folders and other people's. */
+  function excludedWin(p) {
+    if (!p || !/^[A-Z]:\//.test(p) || /^[A-Z]:\/?$/.test(p) || p === HOME) return true;
+    var low = p.toLowerCase(), hl = HOME.toLowerCase();
+    if (low.indexOf(hl + '/') !== 0) return /^[a-z]:\/(windows|program files|program files \(x86\)|programdata|users|\$recycle\.bin)(\/|$)/.test(low);
+    var bad = ['/appdata', '/.claude', '/.nerede-kaldim', '/.codex', '/.cache', '/.npm', '/.nvm', '/.cargo', '/.local'];
+    for (var i = 0; i < bad.length; i++) { var b = hl + bad[i]; if (low === b || low.indexOf(b + '/') === 0) return true; }
     return false;
   }
   var stripWt = function (d) { var i = d.indexOf('/.claude/worktrees/'); return i > 0 ? d.slice(0, i) : d; };
@@ -803,8 +1014,8 @@ var Core = (function () {
     while ((m = re.exec(cmd))) {
       var d = m[1] || m[2] || m[3] || m[4] || m[5] || m[6];
       if (!d || d === '-' || /[$`*]/.test(d)) continue;
-      d = d.replace(/^~(?=\/|$)/, HOME);
-      if (d[0] !== '/') { if (!cwd) continue; d = cwd + '/' + d; }
+      d = slash(d).replace(/^~(?=\/|$)/, HOME);
+      if (!isAbs(d)) { if (!cwd) continue; d = cwd + '/' + d; }
       out.push(norm(d));
     }
     return out;
@@ -820,6 +1031,7 @@ var Core = (function () {
       else if (tag === 'M' || tag === 'L') {
         var p = rest.split('\t');
         var m = { ts: Date.parse(fragVal(p[0] || '', 'timestamp') || '') || 0, branch: fragVal(p[1] || '', 'gitBranch'), cwd: fragVal(p[2] || '', 'cwd') };
+        if (IS_WIN && m.cwd) m.cwd = norm(m.cwd);
         if (tag === 'M') r.marks.push(m); else r.last = m;
       }
       else if (tag === 'R') r.reply = decodeStr(rest);
@@ -832,6 +1044,7 @@ var Core = (function () {
       else if (tag === 'E' || tag === 'B') {
         i = rest.indexOf('\t'); var n = +rest.slice(0, i) || 1, s = rest.slice(i + 1);
         var v = tag === 'E' ? (fragVal(s, 'file_path') || fragVal(s, 'notebook_path')) : fragVal(s, 'command');
+        if (v && IS_WIN && tag === 'E') v = slash(v);
         if (v) (tag === 'E' ? r.edits : r.cmds).push([v, n]);
       }
     });
@@ -856,8 +1069,194 @@ var Core = (function () {
       steps: steps, lastAt: (last && last.ts) || 0, branch: branch, cwd: cwd, cwds: cwds, days: days, edits: r.edits, cdirs: Object.keys(cd).map(function (k) { return [k, cd[k]]; }) };
   }
 
+  /* ---- Windows: the same answers without macOS's tools ----
+     Folders are listed and files stat'ed through the desktop API. Reading the end of a long
+     file, git and Codex's log files go through Windows PowerShell, which every Windows 10 and 11
+     has: each script (the ps-* blocks) is written to ~/.nerede-kaldim/ps/ and run from there,
+     and they only read. The output has the same shape as the macOS scripts', so everything
+     after reading is shared. */
+  var psWritten = {};
+  async function ps(name, input, timeout) {
+    var file = BASE + '/ps/' + name + '.ps1';
+    if (!psWritten[name]) { await writeFile('ps/' + name + '.ps1', SH.ps.head + '\n' + SH.ps[name] + '\n' + SH.ps.end + '\n'); psWritten[name] = 1; }
+    var cmd = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + nat(file) + '"';
+    return retry(function () { return D.childProcess.exec(cmd, { timeout: timeout || 120000, input: input == null ? '\n' : input }); });
+  }
+  async function pool(items, n, fn) {
+    var k = 0, ws = [];
+    async function w() { while (k < items.length) { var i = k++; await fn(items[i], i); } }
+    for (var j = 0; j < Math.min(n, items.length); j++) ws.push(w());
+    await Promise.all(ws);
+  }
+  async function lsDir(p) { try { return await retry(function () { return D.fs.readdir(p); }); } catch (e) { return null; } }
+  async function statOf(p) { try { return await D.fs.stat(p); } catch (e) { return null; } }
+  async function transcriptsWin() {
+    var P = HOME + '/.claude/projects', top = await lsDir(P);
+    if (!top) return null;
+    var paths = [];
+    await pool(top.filter(function (e) { return e.isDirectory && e.name.indexOf('-claude-spares-') < 0; }), 6, async function (e) {
+      var d = P + '/' + e.name;
+      ((await lsDir(d)) || []).forEach(function (f) { if (f.isFile && /\.jsonl$/.test(f.name)) paths.push(d + '/' + f.name); });
+    });
+    return paths;
+  }
+  async function listFilesWin() {
+    var paths = await transcriptsWin();
+    if (!paths) return { files: [], mems: [], none: true };
+    var files = [];
+    await pool(paths, 8, async function (p) { var st = await statOf(p); if (st) files.push({ path: p, size: st.size }); });
+    var mems = [], M = BASE + '/memory';
+    await pool(((await lsDir(M)) || []).filter(function (f) { return f.isFile && /\.json$/.test(f.name); }), 6, async function (f) {
+      var m = await readJSON(M + '/' + f.name, null);
+      if (m && typeof m.key === 'string' && Array.isArray(m.sessions)) mems.push(m);
+    });
+    return { files: files, mems: mems, none: false };
+  }
+  async function extractWin(paths) {
+    var r = await ps('tail', paths.join('\n') + '\n', 240000);
+    if (r.truncated && paths.length > 1) {
+      var h = Math.ceil(paths.length / 2);
+      return (await extractWin(paths.slice(0, h))).concat(await extractWin(paths.slice(h)));
+    }
+    var out = [], cur = null, buf = [];
+    (r.stdout || '').split('\n').forEach(function (l) {
+      if (cur === null) { if (l.indexOf('@@F ') === 0) { cur = l.slice(4); buf = []; } return; }
+      if (l === '@@E') { out.push('@@F ' + cur + '\n' + extractTags(buf)); cur = null; return; }
+      buf.push(l);
+    });
+    return parseExtract(out.join(''));
+  }
+  /* The same reading as sh-extract's awk, line for line, for the text PowerShell hands back. */
+  var XR = {
+    title: /"customTitle":"(?:[^"\\]|\\.)*"/, prompt: /"lastPrompt":"(?:[^"\\]|\\.)*"/,
+    ts: /"timestamp":"[^"]*"/, br: /"gitBranch":"[^"]*"/, cw: /"cwd":"[^"]*"/,
+    plan: /"name":"[A-Za-z0-9_]*update_plan"/, wrap: /"name":"[A-Za-z0-9_]*wrap_up"/, edit: /"name":"(?:Edit|Write|MultiEdit|NotebookEdit)"/,
+    path: /"(?:file_path|notebook_path)":"[^"]*"/, cmd: /"command":"(?:[^"\\]|\\.)*"/
+  };
+  function grabRe(s, re) { var m = re.exec(s); return m ? m[0] : ''; }
+  function afterKey(s, key) { var i = s.indexOf(key); return i < 0 ? '' : s.slice(i); }
+  function extractTags(lines) {
+    var RK = '"content":[{"type":"text","text":"';
+    var title = '', prompt = '', lastk = null, lastm = '', reply = '', plan = '', ops = [], wrap = '', wrapped = 0;
+    var edits = Object.create(null), cmds = Object.create(null), eo = [], co = [], out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.slice(0, 9) === '{"type":"') {
+        var t;
+        if (line.indexOf('{"type":"custom-title"') === 0) { t = grabRe(line, XR.title); if (t) title = t; }
+        else if (line.indexOf('{"type":"last-prompt"') === 0) { t = grabRe(line, XR.prompt); if (t) prompt = t; }
+        continue;
+      }
+      var role = '';
+      if (line.indexOf('"type":"user"') >= 0) role = 'u';
+      if (line.indexOf('"type":"assistant"') >= 0) role = 'a';
+      if (!role || line.indexOf('"type":"attachment"') >= 0 || line.indexOf('"type":"system"') >= 0) continue;
+      if (line.indexOf('"isSidechain":true') >= 0) continue;
+      var ts = grabRe(line, XR.ts), br = grabRe(line, XR.br), cw = grabRe(line, XR.cw);
+      var k = ts.substr(13, 13) + '|' + br + '|' + cw;
+      if (k !== lastk) { out.push('M\t' + ts + '\t' + br + '\t' + cw); lastk = k; }
+      lastm = 'L\t' + ts + '\t' + br + '\t' + cw;
+      if (role !== 'a') continue;
+      if (XR.plan.test(line)) { if (line.indexOf('"items":') >= 0) { plan = line; ops = []; wrapped = 0; } else if (plan) ops.push('O\t' + line); continue; }
+      if (XR.wrap.test(line)) { wrap = line; wrapped = 1; continue; }
+      if (XR.edit.test(line)) {
+        var p = grabRe(afterKey(line, '"name":"'), XR.path);
+        if (p) { if (!(p in edits)) { eo.push(p); edits[p] = 0; } edits[p]++; }
+        continue;
+      }
+      if (line.indexOf('"name":"Bash"') >= 0) {
+        var c = grabRe(afterKey(line, '"name":"Bash"'), XR.cmd);
+        if (c && (c.indexOf('cd ') >= 0 || c.indexOf('pushd ') >= 0 || c.indexOf('git -C ') >= 0)) { c = c.slice(0, 400); if (!(c in cmds)) { co.push(c); cmds[c] = 0; } cmds[c]++; }
+        continue;
+      }
+      var ri = line.indexOf(RK); if (ri >= 0) reply = line.substr(ri + RK.length, 700);
+    }
+    if (title) out.push('T\t' + title);
+    if (prompt) out.push('P\t' + prompt);
+    if (lastm) out.push(lastm);
+    if (reply) out.push('R\t' + reply);
+    if (plan) { out.push('S\t' + plan); ops.forEach(function (o) { out.push(o); }); }
+    if (wrap) out.push('W\t' + wrapped + '\t' + wrap);
+    eo.forEach(function (p) { out.push('E\t' + edits[p] + '\t' + p); });
+    co.forEach(function (c) { out.push('B\t' + cmds[c] + '\t' + c); });
+    return out.length ? out.join('\n') + '\n' : '';
+  }
+  /* Live check on Windows, through the desktop API only (starting PowerShell every few seconds
+     would cost more than the check). Files written in the last six hours are looked at every
+     time, new and removed files show at once, and everything is looked at once a minute. */
+  var wst = { at: 0, files: {}, cxAt: 0, cxAll: '' };
+  function sigOf(list) {
+    var n = 0, m = 0, s = 0;
+    list.forEach(function (x) { if (!x) return; n++; s += x.s; if (x.m > m) m = x.m; });
+    return n + ' ' + m + ' ' + s;
+  }
+  async function watchWin() {
+    var now = Date.now(), full = now - wst.at > 60000, hot = now / 1000 - 6 * 3600;
+    var paths = ((await transcriptsWin()) || []).slice();
+    ((await lsDir(BASE + '/memory')) || []).forEach(function (f) { if (f.isFile && /\.json$/.test(f.name)) paths.push(BASE + '/memory/' + f.name); });
+    paths.push(BASE + '/notlar.json', BASE + '/mod-touched.json');
+    var seen = {};
+    var need = paths.filter(function (p) { seen[p] = 1; var c = wst.files[p]; return full || !c || c.m > hot; });
+    await pool(need, 8, async function (p) { var st = await statOf(p); wst.files[p] = st ? { m: Math.floor(st.mtimeMs / 1000), s: st.size } : null; });
+    Object.keys(wst.files).forEach(function (p) { if (!seen[p]) delete wst.files[p]; });
+    if (full) wst.at = now;
+    var cs = sigOf(Object.keys(wst.files).map(function (p) { return wst.files[p]; }));
+    /* Codex: its databases when there are any, the two newest days of log files, and every log
+       file once every two minutes. */
+    var C = HOME + '/.codex', x = [];
+    var top = (await lsDir(C)) || [];
+    await pool(top.filter(function (e) { return e.isFile && /^(state|thread_history)_\d+\.sqlite(-wal)?$/.test(e.name); }), 4, async function (e) {
+      var st = await statOf(C + '/' + e.name); if (st) x.push({ m: Math.floor(st.mtimeMs / 1000), s: st.size });
+    });
+    var days = await newestDays(C + '/sessions', 2);
+    await pool(days, 2, async function (d) {
+      await pool(((await lsDir(d)) || []).filter(function (f) { return f.isFile && /^rollout-.*\.jsonl$/.test(f.name); }), 8, async function (f) {
+        var st = await statOf(d + '/' + f.name); if (st) x.push({ m: Math.floor(st.mtimeMs / 1000), s: st.size });
+      });
+    });
+    if (now - wst.cxAt > 120000) {
+      wst.cxAt = now;
+      wst.cxAll = sigOf((await rolloutsWin(C + '/sessions')).map(function (f) { return { m: Math.floor(f.mtime / 1000), s: f.size }; }));
+    }
+    return { c: cs, x: top.length ? sigOf(x) + ' ' + wst.cxAll : '0 0 0' };
+  }
+  async function newestDays(S, n) {
+    var out = [];
+    var names = async function (p) { return ((await lsDir(p)) || []).filter(function (e) { return e.isDirectory && /^\d+$/.test(e.name); }).map(function (e) { return e.name; }).sort().reverse(); };
+    var ys = (await names(S)).slice(0, 2);
+    for (var a = 0; a < ys.length && out.length < n; a++) {
+      var ms = (await names(S + '/' + ys[a])).slice(0, 2);
+      for (var b = 0; b < ms.length && out.length < n; b++) {
+        var ds = await names(S + '/' + ys[a] + '/' + ms[b]);
+        for (var c = 0; c < ds.length && out.length < n; c++) out.push(S + '/' + ys[a] + '/' + ms[b] + '/' + ds[c]);
+      }
+    }
+    return out;
+  }
+  async function rolloutsWin(S) {
+    var out = [];
+    async function walk(d, depth) {
+      var ents = (await lsDir(d)) || [];
+      await pool(ents.filter(function (e) { return e.isFile && /^rollout-.*\.jsonl$/.test(e.name); }), 8, async function (e) {
+        var st = await statOf(d + '/' + e.name); if (st) out.push({ path: d + '/' + e.name, mtime: st.mtimeMs, size: st.size });
+      });
+      if (depth < 4) await pool(ents.filter(function (e) { return e.isDirectory; }), 4, function (e) { return walk(d + '/' + e.name, depth + 1); });
+    }
+    await walk(S, 0);
+    return out;
+  }
+  /* Codex on Windows: there is no sqlite3 to read its database with, so the chats come from its
+     own log files, the way the macOS app reads the Codex CLI's. */
+  async function codexWin() {
+    var C = HOME + '/.codex';
+    if (!(await lsDir(C))) return { state: 'none', threads: [] };
+    var files = (await rolloutsWin(C + '/sessions')).sort(function (a, b) { return b.mtime - a.mtime; }).slice(0, 150);
+    return codexFromRollouts(files.map(function (f) { return Math.floor(f.mtime / 1000) + ' ' + f.path; }).join('\n'), '');
+  }
+
   /* ---- scanning ---- */
   async function listFiles() {
+    if (IS_WIN) return listFilesWin();
     var r = await run(SH.list, null, 60000);
     var out = r.stdout || '';
     if (out.indexOf('@@NOPROJECTS') === 0) return { files: [], mems: [], none: true };
@@ -877,6 +1276,7 @@ var Core = (function () {
     return { files: files, mems: mems, none: false };
   }
   async function extractChunk(paths) {
+    if (IS_WIN) return extractWin(paths);
     var r = await run(SH.extract, paths.join('\n') + '\n', 240000);
     if (r.truncated && paths.length > 1) {
       var h = Math.ceil(paths.length / 2);
@@ -887,13 +1287,14 @@ var Core = (function () {
   /* A long session's file changes can sit far before its last 600 KB. grep pulls every
      Edit/Write path out of the whole file (nothing else of it is kept), once per size. */
   async function deepChunk(paths) {
-    var r = await run(SH.deep, paths.join('\n') + '\n', 300000);
+    var r = IS_WIN ? await ps('deep', paths.join('\n') + '\n', 300000) : await run(SH.deep, paths.join('\n') + '\n', 300000);
     var out = {}, cur = null;
     (r.stdout || '').split('\n').forEach(function (l) {
       if (l.indexOf('@@F ') === 0) { cur = l.slice(4); out[cur] = []; return; }
       var m = /^\s*(\d+)\s+(.+)$/.exec(l); if (!cur || !m) return;
       var path = m[2]; try { path = JSON.parse('"' + m[2] + '"'); } catch (e) {}
-      if (path[0] === '/') out[cur].push([path, +m[1]]);
+      path = slash(path);
+      if (isAbs(path)) out[cur].push([path, +m[1]]);
     });
     return out;
   }
@@ -905,21 +1306,36 @@ var Core = (function () {
     async function worker() {
       while (k < chunks.length) {
         var part = chunks[k++];
-        var r = await run(SH.roots, part.join('\n') + '\n', 120000);
+        var r = IS_WIN ? await ps('roots', part.join('\n') + '\n', 120000) : await run(SH.roots, part.join('\n') + '\n', 120000);
         (r.stdout || '').split('\n').forEach(function (l) {
           var f = l.split('\t'); if (!f[0]) return;
           var main = null, common = f[3] || '', top = f[2] || '';
+          if (IS_WIN) { common = slash(common); top = slash(top); }
           if (/\/\.git\/?$/.test(common)) main = common.replace(/\/\.git\/?$/, ''); else if (top) main = top;
+          if (IS_WIN && main) main = norm(main);
           roots[f[0]] = { at: now, git: main };
         });
       }
     }
     await Promise.all([worker(), worker(), worker()]);
   }
+  /* Live refresh: one line for Claude's side and one for Codex's, from file sizes and times
+     only (stat); nothing is opened, so this is cheap enough to run every few seconds. */
+  async function watch() {
+    if (IS_WIN) return watchWin();
+    var r = await run(SH.watch, null, 15000);
+    var out = { c: '', x: '' };
+    (r.stdout || '').split('\n').forEach(function (l) {
+      if (l.indexOf('@@C ') === 0) out.c = l.slice(4);
+      else if (l.indexOf('@@X ') === 0) out.x = l.slice(4);
+    });
+    return out;
+  }
   async function projectInfo(keys) {
     var out = {};
     for (var i = 0; i < keys.length; i += 60) {
-      var r = await run(SH.info, keys.slice(i, i + 60).join('\n') + '\n', 120000);
+      var part = keys.slice(i, i + 60).join('\n') + '\n';
+      var r = IS_WIN ? await ps('info', part, 120000) : await run(SH.info, part, 120000);
       (r.stdout || '').split('\n').forEach(function (l) {
         var f = l.split('\t'); if (!f[0]) return;
         out[f[0]] = { exists: f[1] === '1', remote: f[2] || '', dirty: f[3] === '1' };
@@ -933,6 +1349,7 @@ var Core = (function () {
     var progress = opts.progress || function () {};
     progress('list', 0, 0);
     var listed = await listFiles();
+    if (IS_WIN) listed.mems.forEach(function (m) { m.key = keyOf(m.key); });
     var cache = await readJSON(BASE + '/app-cache.json', null);
     if (!cache || cache.v !== 3) cache = { v: 3, files: {}, roots: {} };
     roots = cache.roots || {};
@@ -966,6 +1383,7 @@ var Core = (function () {
     memories = listed.mems;
     /* The mod keeps a deeper record of which files each transcript changed; use it too. */
     var touched = (await readJSON(BASE + '/mod-touched.json', null)) || {};
+    if (IS_WIN) { var tw = {}; Object.keys(touched).forEach(function (k) { tw[slash(k)] = touched[k]; }); touched = tw; }
     recs = recs.map(function (r) {
       var m = touched[r.file];
       if (!m || typeof m !== 'object') return r;
@@ -986,7 +1404,11 @@ var Core = (function () {
 
     var keys = keysOf(build({ projects: {}, pinned: [] }));
     progress('git', 0, 0);
-    infoByKey = await projectInfo(keys);
+    /* A live refresh reuses what git said in the last minute and asks only about new folders. */
+    if (opts.quick && Date.now() - infoAt < 60000) {
+      var need = keys.filter(function (key) { return !infoByKey[key]; });
+      if (need.length) { var more = await projectInfo(need); Object.keys(more).forEach(function (key) { infoByKey[key] = more[key]; }); }
+    } else { infoByKey = await projectInfo(keys); infoAt = Date.now(); }
     return { none: listed.none && !memories.length, total: listed.files.length };
   }
   /* Runs after the app has drawn: grep every long transcript once (cached by size), then
@@ -1010,6 +1432,7 @@ var Core = (function () {
     };
     await Promise.all([worker(), worker(), worker()]);
     var touched = (await readJSON(BASE + '/mod-touched.json', null)) || {};
+    if (IS_WIN) { var tw = {}; Object.keys(touched).forEach(function (k) { tw[slash(k)] = touched[k]; }); touched = tw; }
     recs = Object.keys(files).map(function (p) {
       var e = files[p], r = e.rec;
       if (e.deep && e.deep.length) r = Object.assign({}, r, { edits: mergeTally(r.edits, e.deep) });
@@ -1028,7 +1451,7 @@ var Core = (function () {
   function mergeTally(a, b) {
     var m = {};
     (a || []).forEach(function (x) { m[x[0]] = x[1]; });
-    (Array.isArray(b) ? b : []).forEach(function (x) { if (Array.isArray(x) && typeof x[0] === 'string' && x[0][0] === '/') m[x[0]] = Math.max(m[x[0]] || 0, +x[1] || 1); });
+    (Array.isArray(b) ? b : []).forEach(function (x) { if (Array.isArray(x) && typeof x[0] === 'string') { var k = slash(x[0]); if (isAbs(k)) m[k] = Math.max(m[k] || 0, +x[1] || 1); } });
     return Object.keys(m).map(function (k) { return [k, m[k]]; });
   }
   function keysOf(model) { return model.list.map(function (p) { return p.key; }); }
@@ -1131,7 +1554,7 @@ var Core = (function () {
   }
 
   async function gitDetail(dir) {
-    var r = await run('D=' + shq(dir) + '\n' + SH.git, null, 60000);
+    var r = IS_WIN ? await ps('git', dir + '\n', 60000) : await run('D=' + shq(dir) + '\n' + SH.git, null, 60000);
     var out = r.stdout || '';
     if (out.indexOf('@@MISSING') === 0) return { missing: true };
     if (out.indexOf('@@NOGIT') === 0) return { nogit: true };
@@ -1147,7 +1570,7 @@ var Core = (function () {
       else if (sec === 'DAYS') { var k = dayKey((+l || 0) * 1000); if (g.commitDays.indexOf(k) < 0) g.commitDays.push(k); }
       else if (sec === 'WT') {
         var w = l.split('\t');
-        if (w[0] === 'W') g.worktrees.push({ changes: +w[1] || 0, lastCommitAt: (+w[2] || 0) * 1000 || null, path: w.slice(3).join('\t'), branch: null });
+        if (w[0] === 'W') g.worktrees.push({ changes: +w[1] || 0, lastCommitAt: (+w[2] || 0) * 1000 || null, path: keyOf(w.slice(3).join('\t')), branch: null });
         else if (w[0] === 'B' && g.worktrees.length) g.worktrees[g.worktrees.length - 1].branch = w[1] || null;
       }
     });
@@ -1165,6 +1588,17 @@ var Core = (function () {
     if (!n || typeof n !== 'object') n = {};
     if (!n.projects || typeof n.projects !== 'object') n.projects = {};
     if (!Array.isArray(n.pinned)) n.pinned = [];
+    if (IS_WIN) {
+      var pj = {};
+      Object.keys(n.projects).forEach(function (k) {
+        var nk = keyOf(k), e = n.projects[k], have = pj[nk];
+        if (!have) { pj[nk] = e; return; }
+        have.notes = (Array.isArray(have.notes) ? have.notes : []).concat(Array.isArray(e.notes) ? e.notes : []);
+        if (e.brief && (!have.brief || (e.brief.at || 0) > (have.brief.at || 0))) have.brief = e.brief;
+      });
+      n.projects = pj;
+      n.pinned = n.pinned.map(keyOf).filter(function (k, i, a) { return k && a.indexOf(k) === i; });
+    }
     return n;
   }
   async function changeNotes(fn) {
@@ -1196,7 +1630,8 @@ var Core = (function () {
   async function weekCommits(keys, since, until) {
     var out = {};
     if (!keys.length) return out;
-    var r = await run('S=' + shq(since) + '\nE=' + shq(until) + '\n' + SH.week, keys.join('\n') + '\n', 120000);
+    var r = IS_WIN ? await ps('week', since + '\t' + until + '\n' + keys.join('\n') + '\n', 120000)
+      : await run('S=' + shq(since) + '\nE=' + shq(until) + '\n' + SH.week, keys.join('\n') + '\n', 120000);
     (r.stdout || '').split('\n').forEach(function (l) { var f = l.split('\t'); if (f[0]) out[f[0]] = +f[1] || 0; });
     return out;
   }
@@ -1231,7 +1666,7 @@ var Core = (function () {
       if (!sec || !l) return;
       if (sec === 'PATCH') {
         var t = l.split('\t'), mm = /^(Add|Update|Delete) File: (.+)$/.exec(t[1] || '');
-        if (mm) cur.patch.push({ n: +t[0] || 1, kind: mm[1] === 'Add' ? 'add' : mm[1] === 'Delete' ? 'delete' : 'update', path: mm[2].trim() });
+        if (mm) cur.patch.push({ n: +t[0] || 1, kind: mm[1] === 'Add' ? 'add' : mm[1] === 'Delete' ? 'delete' : 'update', path: slash(mm[2].trim()) });
         return;
       }
       var o; try { o = JSON.parse(l); } catch (e) { return; }
@@ -1280,10 +1715,17 @@ var Core = (function () {
     if (!t.title && x.asks[0]) t.title = x.asks[0].text.slice(0, 3000);
     rolloutDetail[t.id] = { asks: x.asks, replies: x.replies };
   }
-  async function readRollouts(paths) {
+  /* A log file is read again only when it changed (its time is known from the listing). */
+  var rolloutCache = {};
+  async function readRollouts(paths, mtimes) {
     if (!paths.length) return [];
-    var r = await run(SH.codexRollout, paths.join('\n') + '\n', 180000);
-    return parseRollouts(r.stdout);
+    var todo = paths.filter(function (p, i) { var c = rolloutCache[p]; return !(c && mtimes && mtimes[i] && c.mtime === mtimes[i]); });
+    if (todo.length) {
+      var input = todo.join('\n') + '\n';
+      var r = IS_WIN ? await ps('rollout', input, 180000) : await run(SH.codexRollout, input, 180000);
+      parseRollouts(r.stdout).forEach(function (x) { rolloutCache[x.path] = x; });
+    }
+    return paths.map(function (p) { return rolloutCache[p]; }).filter(Boolean);
   }
   var ROLLOUT_ID = /-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
   async function codexFromRollouts(listing, err) {
@@ -1294,7 +1736,7 @@ var Core = (function () {
       if (err) throw new Error('CODEX_READ: ' + err);
       return { state: 'none', threads: [] };
     }
-    var rs = await readRollouts(files.map(function (f) { return f.path; }));
+    var rs = await readRollouts(files.map(function (f) { return f.path; }), files.map(function (f) { return f.mtime; }));
     var list = [], seen = {};
     rs.forEach(function (x) {
       var m = x.meta || {};
@@ -1305,7 +1747,7 @@ var Core = (function () {
       var y = fromRollout(x);
       if (!y.asks.length && !y.reply) return;
       var t = {
-        id: id, name: '', title: '', rp: x.path, cwd: String(m.cwd || ''), branch: String((m.git && m.git.branch) || ''),
+        id: id, name: '', title: '', rp: x.path, cwd: keyOf(String(m.cwd || '')), branch: String((m.git && m.git.branch) || ''),
         created: Date.parse(m.timestamp) || 0, updated: x.mtime, archived: false, model: '', project: '', proot: '',
         turns: 0, status: '', turnAt: 0, ask: '', askAt: 0, askO: -1, reply: '', replyAt: 0, files: [], imported: false, importO: -1, continued: true, log: true
       };
@@ -1316,6 +1758,7 @@ var Core = (function () {
     return { state: 'ok', threads: list, history: false, complete: true, at: Date.now(), source: 'log' };
   }
   async function codex() {
+    if (IS_WIN) return codexWin();
     var r = await run(SH.codex, null, 90000);
     var sec = sections(r.stdout);
     if ('ROLLOUTS' in sec) return codexFromRollouts(sec.ROLLOUTS, String(sec.THREADSERR || '').trim());
@@ -1357,7 +1800,7 @@ var Core = (function () {
   async function codexGit(dirs) {
     var out = {};
     if (!dirs.length) return out;
-    var r = await run(SH.codexGit, dirs.join('\n') + '\n', 120000);
+    var r = IS_WIN ? await ps('codexgit', dirs.join('\n') + '\n', 120000) : await run(SH.codexGit, dirs.join('\n') + '\n', 120000);
     (r.stdout || '').split('\n').forEach(function (l) {
       var f = l.split('\t'); if (!f[0]) return;
       out[f[0]] = { git: f[1] === '1', dirty: +f[2] || 0, branch: f[3] || '' };
@@ -1368,6 +1811,7 @@ var Core = (function () {
   async function codexThread(id) {
     if (rolloutDetail[id]) return rolloutDetail[id];
     if (!CODEX_ID.test(id)) throw new Error('bad id');
+    if (IS_WIN) return null;
     var r = await run('I=' + shq(id) + '\n' + SH.codexThread, null, 60000);
     var sec = sections(r.stdout);
     if ('NONE' in sec || !('ASKS' in sec)) return null;
@@ -1376,6 +1820,13 @@ var Core = (function () {
   /* claude://code/new?folder=…&q=… is the Claude app's own link for a new Claude Code session
      in a folder with a prompt typed in (it keeps at most 14336 characters of the prompt). */
   async function openClaudeCode(folder, prompt) {
+    if (IS_WIN) {
+      var wl = 'claude://code/new?folder=' + encodeURIComponent(nat(folder)) + (prompt ? '&q=' + encodeURIComponent(prompt) : '');
+      var wr = await ps('open', 'claude\n' + nat(folder) + '\n' + wl + '\n', 20000);
+      if (/@@NOFOLDER/.test(wr.stdout || '')) return false;
+      var wf = /@@FAIL (.*)/.exec(wr.stdout || ''); if (wf) throw new Error(wf[1]);
+      return true;
+    }
     var link = 'claude://code/new?folder=' + encodeURIComponent(folder) + (prompt ? '&q=' + encodeURIComponent(prompt) : '');
     var r = await run('F=' + shq(folder) + '\nQ=' + shq(link) + '\n' + SH.claudeNew, null, 20000);
     if (/@@NOFOLDER/.test(r.stdout || '')) return false;
@@ -1386,6 +1837,11 @@ var Core = (function () {
   /* codex://threads/<id> is the link the Codex app itself uses for a chat. */
   async function openCodex(id) {
     if (id && !/^[A-Za-z0-9_-]{6,80}$/.test(id)) throw new Error('bad id');
+    if (IS_WIN) {
+      var wr = await ps('open', 'codex\n' + (id ? 'codex://threads/' + id + '\n' : ''), 60000);
+      var wf = /@@FAIL (.*)/.exec(wr.stdout || ''); if (wf) throw new Error(wf[1]);
+      return;
+    }
     var r = id
       ? await run('U=' + shq('codex://threads/' + id) + '\n' + SH.codexOpen, null, 60000)
       : await run('open -b com.openai.codex', null, 20000);
@@ -1420,26 +1876,28 @@ var Core = (function () {
   return {
     init: async function (desktop, scripts) {
       D = desktop; SH = scripts;
-      HOME = String(await retry(function () { return D.os.homedir(); })).replace(/\/+$/, '');
+      try { IS_WIN = String(await D.os.platform()) === 'win32'; } catch (e) { IS_WIN = false; }
+      HOME = slash(String(await retry(function () { return D.os.homedir(); }))).replace(/\/+$/, '');
       BASE = HOME + '/.nerede-kaldim';
       return HOME;
     },
-    sh: function (script) { return run(script, null, 20000); },
+    sh: function (script) { return IS_WIN ? Promise.resolve({ stdout: '', stderr: '', code: 0 }) : run(script, null, 20000); },
+    isWin: function () { return IS_WIN; }, keyOf: keyOf,
     scan: scan, build: build, deepScan: deepScan, gitDetail: gitDetail, readNotes: readNotes, changeNotes: changeNotes, entry: entry,
     readRel: readRel, changeRel: changeRel, relBlank: relBlank,
     readStore: readStore, changeStore: changeStore, storeBlank: storeBlank, weekCommits: weekCommits,
-    codex: codex, codexGit: codexGit, openCodex: openCodex, codexThread: codexThread, openClaudeCode: openClaudeCode,
+    codex: codex, codexGit: codexGit, openCodex: openCodex, codexThread: codexThread, openClaudeCode: openClaudeCode, watch: watch,
     writeText: function (name, text) { return writeFile(name, text); },
-    reveal: function (name) { var full = BASE + '/' + name; return retry(function () { return D.shell.showItemInFolder(full); }); },
+    reveal: function (name) { var full = nat(BASE + '/' + name); return retry(function () { return D.shell.showItemInFolder(full); }); },
     base: function () { return BASE; },
     readJSON: function (name, fb) { return readJSON(BASE + '/' + name, fb); },
     writeJSON: function (name, data) { return writeFile(name, JSON.stringify(data, null, 2)); },
     openFolder: async function (dir) {
-      try { await retry(function () { return D.shell.openPath(dir); }); }
-      catch (e) { await run('open ' + shq(dir)); }
+      try { await retry(function () { return D.shell.openPath(nat(dir)); }); }
+      catch (e) { if (IS_WIN) throw e; await run('open ' + shq(dir)); }
     },
     dayKey: dayKey, baseName: baseName, dirOf: dirOf, home: function () { return HOME; },
-    _test: { parseExtract: parseExtract, dirsFromCmd: dirsFromCmd, decodeStr: decodeStr }
+    _test: { parseExtract: parseExtract, dirsFromCmd: dirsFromCmd, decodeStr: decodeStr, extractTags: extractTags, norm: norm, slash: slash, excluded: excluded, keyOf: keyOf, dirOf: dirOf, parseRollouts: parseRollouts }
   };
 })();
 </script>
@@ -1529,7 +1987,7 @@ const TR = {
   welcomeTitle: 'Nerede kaldığını birlikte bulalım',
   welcomeBody: 'Nerede Kaldım her projede en son ne yaptığını, neyin yarım kaldığını ve ilk ne yapman gerektiğini tek bakışta gösterir.',
   reads1: 'Claude Code oturumları', reads2: 'Modun hafızası ve notların', reads3: 'Projelerinin git durumu', reads4: 'Codex sohbetlerin (varsa, yalnızca okunur)',
-  macOnlyTitle: 'Şimdilik yalnızca macOS', macOnlyBody: "Nerede Kaldım şu an yalnızca Mac'te çalışıyor: oturumlarını okumak için macOS'un kendi araçlarını kullanıyor. Bu bilgisayarda ({os}) hiçbir şeyi okumadan ve değiştirmeden burada duruyor.",
+  macOnlyTitle: 'Şimdilik macOS ve Windows', macOnlyBody: "Nerede Kaldım şu an macOS ve Windows'ta çalışıyor. Bu bilgisayarda ({os}) hiçbir şeyi okumadan ve değiştirmeden burada duruyor.",
   writesOnly: 'Hiçbir dosyanı değiştirmez. Yazdığı tek yer {path}.',
   welcomeAsk: "Başla'ya basınca dosyaları okuyup komut çalıştırabilmek için tam erişim isteyecek.",
   start: 'Başla',
@@ -1595,6 +2053,7 @@ const TR = {
   hoIntro: "Bu işe Codex'te başladım, burada Claude Code'da devam etmek istiyorum. Aşağıda o Codex sohbetinin özeti var. Önce bu klasördeki dosyalara ve git durumuna bak, özetle karşılaştır; sonra bana kısaca nerede kaldığımızı ve sıradaki adımı söyle. Özetle dosyalar uyuşmazsa dosyalara güven.",
   hoFolderCheck: 'Bu oturum {folder} klasöründe açılmış olmalı; değilse dur ve bana söyle.',
   hoFull: 'Not burada kısaltıldı; tamamı şu dosyada: {path}',
+  hoShort: "Bu işe Codex'te başladım, burada Claude Code'da devam etmek istiyorum. O Codex sohbetinin devir notu şu dosyada: {path}. Önce o notu oku, sonra bu klasördeki dosyalara ve git durumuna bakıp notla karşılaştır ve bana kısaca nerede kaldığımızı ve sıradaki adımı söyle. Henüz hiçbir şeyi değiştirme.",
   hoTitle: 'Codex sohbeti: {name}', hoFolder: 'Klasör', hoBranch: 'Dal', hoWhen: 'Son çalışma', hoStatus: 'Durum',
   hoImported: "Bu sohbet önce Claude'dan Codex'e aktarılmıştı; aşağıdakiler aktarmadan sonra olanlar.",
   hoFirst: 'Başta ne istedim', hoAsks: 'Sonra istediklerim', hoMoreAsks: { one: 'öncesinde {n} istek daha var', other: 'öncesinde {n} istek daha var' },
@@ -1737,7 +2196,7 @@ const EN = {
   welcomeTitle: "Let's find where you left off",
   welcomeBody: 'Where I Left Off shows, for each project, what you did last, what was left unfinished and what to do first.',
   reads1: 'Claude Code sessions', reads2: "The mod's memory and your notes", reads3: 'Git state of your projects', reads4: 'Your Codex chats (if any, read only)',
-  macOnlyTitle: 'macOS only for now', macOnlyBody: 'Where I Left Off works only on a Mac for now: it reads your sessions with macOS tools. On this computer ({os}) it stops here without reading or changing anything.',
+  macOnlyTitle: 'macOS and Windows for now', macOnlyBody: 'Where I Left Off works on macOS and Windows for now. On this computer ({os}) it stops here without reading or changing anything.',
   writesOnly: 'It never changes your files. The only place it writes is {path}.',
   welcomeAsk: 'When you press Start it asks for full access, so it can read files and run commands.',
   start: 'Start',
@@ -1803,6 +2262,7 @@ const EN = {
   hoIntro: 'I started this work in Codex and want to continue it here in Claude Code. Below is a summary of that Codex chat. First look at the files in this folder and the git state and compare them with the summary, then tell me briefly where we left off and what the next step is. Where the summary and the files disagree, trust the files.',
   hoFolderCheck: 'This session should be open in {folder}; if it is not, stop and tell me.',
   hoFull: 'The note was cut here; the full note is in {path}',
+  hoShort: 'I started this work in Codex and want to continue it here in Claude Code. The handoff note for that Codex chat is in {path}. First read that note, then look at the files in this folder and the git state, compare them with the note, and tell me briefly where we left off and the next step. Do not change anything yet.',
   hoTitle: 'Codex chat: {name}', hoFolder: 'Folder', hoBranch: 'Branch', hoWhen: 'Last worked on', hoStatus: 'Status',
   hoImported: 'This chat was first imported into Codex from Claude; what follows happened after the import.',
   hoFirst: 'What I asked for at the start', hoAsks: 'What I asked for after that', hoMoreAsks: { one: '{n} earlier request not shown', other: '{n} earlier requests not shown' },
@@ -1933,9 +2393,29 @@ async function applyLang(opts = {}) {
     else { S.words = EN; if (S.ready && !opts.noTranslate) translate(base); }
   }
 
+  if (S.win) S.words = winWords(S.words);
   setMenu();
 }
-const I18N_V = 5;
+/* Windows: the same words with its own keys and places (Ctrl and Alt, the Start menu, File Explorer). */
+const winMemo = new WeakMap();
+function winWords(w) {
+  if (winMemo.has(w)) return winMemo.get(w);
+  const out = {};
+  for (const k of Object.keys(w)) out[k] = typeof w[k] === 'string' ? winText(w[k]) : w[k];
+  winMemo.set(w, out); winMemo.set(out, out);
+  return out;
+}
+function winText(s) {
+  return String(s).replace(/⌘Q/g, 'Alt+F4').replace(/⌃⌘F/g, 'F11')
+    .replace(/ ya da sol üstteki yeşil düğme/g, '').replace(/ or the green button at the top left/g, '')
+    .replace(/⌘⇧/g, 'Ctrl+Shift+').replace(/⌥⇧/g, 'Alt+Shift+').replace(/⌘/g, 'Ctrl+').replace(/⌥/g, 'Alt+').replace(/⇧/g, 'Shift+')
+    .replace(/Dock'tan ya da Launchpad'den/g, 'Başlat menüsünden').replace(/Dock'tan/g, 'Başlat menüsünden')
+    .replace(/from the Dock or Launchpad/g, 'from the Start menu').replace(/from the Dock/g, 'from the Start menu')
+    .replace(/Show in Finder/g, 'Show in File Explorer').replace(/in Finder/g, 'in File Explorer')
+    .replace(/Menü çubuğunda/g, 'Sistem tepsisinde').replace(/menü çubuğunda/g, 'sistem tepsisinde').replace(/menu bar/g, 'system tray');
+}
+const kb = s => (S.win ? winText(s) : s);
+const I18N_V = 6;
 async function translate(base) {
   if (S.translating) return;
   const sample = window.claude ? await window.claude.use('sample').catch(() => null) : null;
@@ -1945,7 +2425,7 @@ async function translate(base) {
   const prompt = [
     `Translate the interface strings of a macOS app from English into ${langName(base, 'en')} (language code "${base}").`,
     'The app shows developers where they left off in their Claude Code projects. Write natural, short, plain interface language.',
-    'Rules: keep every {placeholder} exactly as written. Keep these unchanged: Claude, Claude Code, git, commit, worktree, Dock, Launchpad, Install as app, ⌘ shortcuts, file paths such as ~/.claude/projects.',
+    'Rules: keep every {placeholder} exactly as written. Keep these unchanged: Claude, Claude Code, git, commit, worktree, Dock, Launchpad, Ctrl, Alt, Shift, Install as app, ⌘ shortcuts, file paths such as ~/.claude/projects.',
     `Values that are objects with "one"/"other" are plural forms: return an object with exactly these plural categories for this language: ${cats.join(', ')}.`,
     'Reply with only one JSON object with exactly the same keys as the input.',
     '',
@@ -2269,7 +2749,8 @@ async function start() {
         info: $('#sh-info').textContent, git: $('#sh-git').textContent, week: $('#sh-week').textContent, deep: $('#sh-deep').textContent,
         codex: $('#sh-codex').textContent, codexGit: $('#sh-codex-git').textContent, codexOpen: $('#sh-codex-open').textContent,
         codexThread: $('#sh-codex-thread').textContent, claudeNew: $('#sh-claude-new').textContent,
-        codexRollout: $('#sh-codex-rollout').textContent
+        codexRollout: $('#sh-codex-rollout').textContent, watch: $('#sh-watch').textContent,
+        ps: Object.fromEntries([...document.querySelectorAll('script[type="text/plain"][id^="ps-"]')].map(el => [el.id.slice(3), el.textContent]))
       });
       S.ready = true;
       S.cxMode = ls.get('kyer-cxmode') === 'all' ? 'all' : 'open';
@@ -2285,6 +2766,7 @@ async function start() {
       await applyLang({ noTranslate: true });
     }
     await load(false);
+    liveStart();
     await checkOpenRequest();
     if (!['tr', 'en'].includes(primary(effectiveLang())) && S.words === EN) translate(primary(effectiveLang()));
   } catch (e) { diag('başlatma hatası: ' + (e && e.message || e)); showGate('error', { msg: String(e && e.message || e) }); }
@@ -2297,6 +2779,7 @@ async function load(force) {
   if (!shellUp) showGate('loading', { stage: 'list', done: 0, total: 0, first });
   else setBusy(true);
   try {
+    await liveMark('c');
     const res = await Core.scan({ force, progress: (stage, done, total) => { if (!$('.app')) showGate('loading', { stage, done, total, first }); } });
     S.notes = await Core.readNotes();
     S.model = Core.build(S.notes);
@@ -2333,9 +2816,7 @@ async function deepInBackground() {
     if (n) {
       S.model = Core.build(S.notes);
       if (!S.model.byKey[S.sel]) S.sel = ordered()[0]?.key;
-      const ct = $('#content'); const sc = ct ? ct.scrollTop : 0;
-      if ($('.app')) { renderList(); renderToolbar(); renderNav(); renderView(); if (ct && S.view !== 'map') ct.scrollTop = sc; }
-      updateTray();
+      livePaint();
       diag('uzun oturumlar tarandı: ' + n);
     }
   } catch (e) { diag('derin tarama: ' + (e && e.message || e)); }
@@ -2347,6 +2828,134 @@ async function deepInBackground() {
 function setBusy(on) { const b = $('#refresh'); if (b) { b.disabled = on; b.innerHTML = on ? '<div class="spinner"></div>' : ICON.refresh; } }
 function refresh() { const now = Date.now(); if (now - S.lastRefresh < 600 || !S.ready) return; S.lastRefresh = now; load(true); }
 async function reloadNotes() { S.notes = await Core.readNotes(); S.model = Core.build(S.notes); rerender(); }
+
+/* ====================== live refresh ======================
+   While the app is open it keeps itself current. Every few seconds a stat-only check looks at
+   the sizes and times of Claude's and Codex's chat files (nothing is opened); only when one
+   side changed is that side read again, quietly: no spinner, the scroll position, the selected
+   project, open cards and a half-typed note stay. It waits while the person is clicking,
+   typing, selecting text or has a dialog open, and it never reads more often than ten times
+   the last read took, so a very long chat cannot keep the computer busy. */
+const LIVE = { on: false, timer: 0, ticking: false, again: false, seq: 0, landed: 0,
+  sig: { c: '', x: '' }, pend: { c: false, x: false, paint: false, cxPaint: false },
+  at: { c: 0, x: 0 }, gap: { c: 8000, x: 8000 }, down: false, inputAt: 0, selAt: 0, paintTimer: 0 };
+const LIVE_EVERY = 4000, LIVE_HIDDEN = 30000, LIVE_MIN_GAP = 8000, LIVE_MAX_GAP = 120000;
+function liveStart() { if (LIVE.on || !Core.watch) return; LIVE.on = true; liveSchedule(); }
+function liveSchedule() {
+  clearTimeout(LIVE.timer);
+  if (LIVE.on) LIVE.timer = setTimeout(() => liveTick(false), document.visibilityState === 'hidden' ? LIVE_HIDDEN : LIVE_EVERY);
+}
+function liveNow() { if (LIVE.on) liveTick(true); }
+/* Reads land in order: an older read that comes back late is dropped. */
+async function liveRead() {
+  const seq = ++LIVE.seq;
+  const w = await Core.watch();
+  if (seq < LIVE.landed) return null;
+  LIVE.landed = seq;
+  return w;
+}
+/* Called right before a side is read in full: what is on disk now is what that read will see. */
+async function liveMark(side) {
+  if (!Core.watch) return;
+  try { const w = await liveRead(); if (w && w[side]) { LIVE.sig[side] = w[side]; LIVE.pend[side] = false; } } catch {}
+}
+async function liveTick(force) {
+  if (!LIVE.on) return;
+  if (LIVE.ticking) { if (force) LIVE.again = true; return; }
+  LIVE.ticking = true; clearTimeout(LIVE.timer);
+  try {
+    const w = await liveRead();
+    if (w) for (const k of ['c', 'x']) {
+      if (!w[k]) continue;
+      if (LIVE.sig[k] && w[k] !== LIVE.sig[k]) LIVE.pend[k] = true;
+      LIVE.sig[k] = w[k];
+    }
+    await liveApply(force);
+  } catch (e) { diag('canlı yenileme: ' + (e && e.message || e)); }
+  finally {
+    LIVE.ticking = false;
+    if (LIVE.again) { LIVE.again = false; liveTick(true); } else liveSchedule();
+  }
+}
+async function liveApply(force) {
+  const now = Date.now();
+  const due = k => force || now - LIVE.at[k] >= LIVE.gap[k];
+  if (LIVE.pend.c && !S.scanning && due('c')) {
+    if (!$('.app')) {
+      /* "No chats yet" on screen and the first chat just appeared: open the app properly. */
+      if (gateView && gateView.kind === 'empty') { LIVE.pend.c = false; LIVE.at.c = now; await load(false); }
+    } else {
+      LIVE.pend.c = false; LIVE.at.c = now;
+      const ms = await quietLoad();
+      LIVE.gap.c = Math.min(LIVE_MAX_GAP, Math.max(LIVE_MIN_GAP, ms * 10));
+    }
+  }
+  if (LIVE.pend.x && !codexRunning && $('.app') && due('x')) {
+    LIVE.pend.x = false; LIVE.at.x = now;
+    const t0 = Date.now(); await codexInBackground();
+    LIVE.gap.x = Math.min(LIVE_MAX_GAP, Math.max(LIVE_MIN_GAP, (Date.now() - t0) * 10));
+  }
+  if (LIVE.pend.paint) livePaint();
+  if (LIVE.pend.cxPaint) paintCodex();
+}
+/* A redraw held back for a click or typing is tried again shortly, not only on the next check. */
+function livePaintLater() {
+  if (LIVE.paintTimer) return;
+  LIVE.paintTimer = setTimeout(() => {
+    LIVE.paintTimer = 0;
+    if (LIVE.pend.paint) livePaint();
+    if (LIVE.pend.cxPaint) paintCodex();
+  }, 900);
+}
+/* Claude's side read again in the background; returns how long it took. */
+async function quietLoad() {
+  if (S.scanning) return 0;
+  const t0 = Date.now();
+  S.scanning = true;
+  try {
+    await liveMark('c');
+    await Core.scan({ quick: true });
+    S.notes = await Core.readNotes();
+    S.model = Core.build(S.notes);
+    if (!S.model.list.length) return Date.now() - t0;
+    if (!S.sel || !S.model.byKey[S.sel]) S.sel = ordered()[0]?.key;
+    S.scanning = false;
+    livePaint(true);
+    await deepInBackground();
+    diag('canlı yenileme: ' + (Date.now() - t0) + ' ms');
+  } catch (e) { diag('canlı yenileme okunamadı: ' + (e && e.message || e)); }
+  finally { S.scanning = false; setBusy(false); }
+  return Date.now() - t0;
+}
+/* Redraw what is on screen from the new data, keeping where the person was. */
+function livePaint(gitToo) {
+  if (!$('.app')) return;
+  if (userBusy()) { LIVE.pend.paint = true; livePaintLater(); return; }
+  LIVE.pend.paint = false;
+  const ct = $('#content'), sc = ct ? ct.scrollTop : 0, pl = $('#plist'), psc = pl ? pl.scrollTop : 0;
+  renderNav(); renderList();
+  if (S.view !== 'map') { renderToolbar(); renderView(); if (ct) ct.scrollTop = sc; }
+  if (pl) pl.scrollTop = psc;
+  updateTray();
+  /* The open project's git status too: Claude may have just changed its files. */
+  if (gitToo && S.view === 'project' && S.sel && S.git.has(S.sel) && !S.git.get(S.sel).loading) {
+    const key = S.sel;
+    Core.gitDetail(key).then(g => {
+      S.git.set(key, g);
+      if (S.sel === key && S.view === 'project' && $('#content') && !userBusy()) { const c = $('#content'), y = c.scrollTop; renderDetail(); c.scrollTop = y; }
+    }).catch(() => {});
+  }
+}
+function userBusy() {
+  if ($('#modal')) return true;
+  const now = Date.now();
+  if (LIVE.down && now - LIVE.inputAt < 10000) return true;
+  if (now - LIVE.inputAt < 1500) return true;
+  const a = document.activeElement;
+  if (a && (a.tagName === 'SELECT' || a.tagName === 'TEXTAREA' || a.isContentEditable || (a.tagName === 'INPUT' && a.id !== 'q')) && now - LIVE.inputAt < 10000) return true;
+  if (now - LIVE.selAt < 15000) { const sel = window.getSelection && window.getSelection(); if (sel && !sel.isCollapsed && String(sel).trim()) return true; }
+  return false;
+}
 
 /* ====================== list ====================== */
 function ordered() {
@@ -2394,9 +3003,9 @@ function renderShell() {
         <button class="navbtn" data-view="inbox" aria-pressed="false">${ICON.check}<span class="nl"></span><span class="badge" hidden></span></button>
         <button class="navbtn" data-view="week" aria-pressed="false">${ICON.calendar}<span class="nl"></span></button>
         <button class="navbtn" data-view="recipes" aria-pressed="false">${ICON.book}<span class="nl"></span><span class="badge" hidden></span></button>
-        <button class="navbtn" data-view="map" aria-pressed="false">${ICON.graph}<span class="nl"></span><kbd>⌘L</kbd></button>
+        <button class="navbtn" data-view="map" aria-pressed="false">${ICON.graph}<span class="nl"></span><kbd>${kb('⌘L')}</kbd></button>
       </nav>
-      <label class="search">${ICON.search}<input id="q" type="search" placeholder="${esc(t('search'))}" autocomplete="off" spellcheck="false" aria-label="${esc(t('search'))}"><kbd>⌘K</kbd></label>
+      <label class="search">${ICON.search}<input id="q" type="search" placeholder="${esc(t('search'))}" autocomplete="off" spellcheck="false" aria-label="${esc(t('search'))}"><kbd>${kb('⌘K')}</kbd></label>
       <div class="plist" id="plist" role="listbox" aria-label="${esc(t('search'))}"></div>
       <div class="side-foot"><span id="pcount"></span><span>${esc(t('readOnly'))}</span></div>
     </aside>
@@ -2430,8 +3039,10 @@ function renderToolbar() {
   tb.innerHTML = `<div class="ttl">${p ? `<b>${esc(p.name)}</b><span title="${esc(p.key)}">${esc(tildify(p.key))}</span>` : mapStat}</div>
     ${p ? `<button class="tbtn" id="pinbtn" aria-pressed="${p.pinned}" title="${esc(p.pinned ? t('unpin') : t('pin'))}" aria-label="${esc(p.pinned ? t('unpin') : t('pin'))}">${ICON.star}</button>` : ''}
     <button class="tbtn" id="refresh" title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">${ICON.refresh}</button>
+    ${S.win ? `<button class="tbtn" id="morebtn" title="${esc(t('menuView'))}" aria-label="${esc(t('menuView'))}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg></button>` : ''}
     ${langSelect('lang-a')}`;
   $('#refresh').onclick = () => refresh();
+  const mb = $('#morebtn'); if (mb) mb.onclick = () => { try { S.desktop.Menu.popup(menuItems()).catch(() => {}); } catch {} };
   $('#lang-a').onchange = e => chooseLang(e.target.value);
   const pb = $('#pinbtn'); if (pb) pb.onclick = () => togglePin(p.key);
   if (S.scanning) setBusy(true);
@@ -3419,6 +4030,7 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
    each request is handled once, when the app loads or comes to the front. */
 function matchProject(path) {
   if (!path) return null;
+  path = Core.keyOf(path);
   const i = path.indexOf('/.claude/worktrees/');
   const p = i > 0 ? path.slice(0, i) : path.replace(/\/+$/, '');
   if (S.model.byKey[p]) return p;
@@ -3450,8 +4062,16 @@ async function checkOpenRequest(retried) {
     showView();
   } finally { openChecking = false; }
 }
-window.addEventListener('focus', () => { checkOpenRequest(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkOpenRequest(); });
+window.addEventListener('focus', () => { checkOpenRequest(); liveNow(); });
+window.addEventListener('blur', () => { LIVE.down = false; });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkOpenRequest(); liveNow(); } });
+/* What the person is doing, so a live refresh never lands under a click, a selection or typing. */
+document.addEventListener('pointerdown', () => { LIVE.down = true; LIVE.inputAt = Date.now(); }, true);
+document.addEventListener('pointerup', () => { LIVE.down = false; LIVE.inputAt = Date.now(); }, true);
+document.addEventListener('pointercancel', () => { LIVE.down = false; }, true);
+document.addEventListener('keydown', () => { LIVE.inputAt = Date.now(); }, true);
+document.addEventListener('wheel', () => { LIVE.inputAt = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('selectionchange', () => { LIVE.selAt = Date.now(); });
 
 /* ====================== app data ====================== */
 async function dataChange(fn) {
@@ -3785,7 +4405,7 @@ function quickSwitch() {
 let TRAY_ICON = '';
 function drawTrayIcon() {
   const c = document.createElement('canvas'); c.width = c.height = 36; const g = c.getContext('2d');
-  g.fillStyle = '#000';
+  g.fillStyle = S.win ? '#D97757' : '#000';
   g.beginPath(); g.moveTo(9, 4); g.lineTo(27, 4); g.lineTo(27, 32); g.lineTo(18, 25); g.lineTo(9, 32); g.closePath(); g.fill();
   return c.toDataURL('image/png');
 }
@@ -3793,15 +4413,18 @@ function fromTray(fn) {
   try { S.desktop.window.show().catch(() => {}); } catch {}
   if (fn && $('.app')) fn();
 }
-let trayTimer = 0;
+let trayTimer = 0, trayKey = '';
 function updateTray() { clearTimeout(trayTimer); trayTimer = setTimeout(setupTray, 300); }
 async function setupTray() {
   const d = S.desktop; if (!d || !d.tray || !S.ready) return;
-  if (S.settings.tray === false) { try { await d.tray.remove(); } catch {} return; }
+  if (S.settings.tray === false) { trayKey = ''; try { await d.tray.remove(); } catch {} return; }
   try {
     if (!TRAY_ICON) TRAY_ICON = drawTrayIcon();
     const recent = S.model.list.slice().sort((a, b) => b.lastAt - a.lastAt).slice(0, 6);
     const n = inboxOpenCount();
+    const key = JSON.stringify([S.lang, n, recent.map(p => { const c = p.lastWork || p.fallback; return [p.key, p.name, c ? titleOf(c) : '']; })]);
+    if (key === trayKey) return;
+    trayKey = key;
     await d.tray.set({
       icon: TRAY_ICON, toolTip: t('trayTip'),
       menu: [
@@ -3812,12 +4435,12 @@ async function setupTray() {
         { label: t('weekTitle'), click: () => fromTray(() => openView('week')) },
         { label: t('recipesTitle'), click: () => fromTray(() => openView('recipes')) },
         { label: t('mapTitle'), click: () => fromTray(() => openView('map')) },
-        { label: t('quickTitle') + '   ⌥⇧K', click: () => fromTray(() => quickSwitch()) },
+        { label: t('quickTitle') + '   ' + kb('⌥⇧K'), click: () => fromTray(() => quickSwitch()) },
         { type: 'separator' },
         { label: t('trayOpen'), click: () => fromTray() }
       ]
     });
-  } catch (e) { diag('menü çubuğu: ' + (e && e.message || e)); }
+  } catch (e) { trayKey = ''; diag('menü çubuğu: ' + (e && e.message || e)); }
 }
 async function setupShortcut() {
   const d = S.desktop; if (!d || !d.globalShortcut || !S.ready) return;
@@ -3842,6 +4465,7 @@ async function codexInBackground() {
   if (codexRunning || !S.ready) return;
   codexRunning = true;
   try {
+    await liveMark('x');
     const res = await Core.codex();
     S.codex = res; S.codexError = '';
     ls.set('kyer-hascodex', res.state === 'ok' && res.threads.length ? '1' : '0');
@@ -3852,13 +4476,20 @@ async function codexInBackground() {
     diag('codex okunamadı: ' + S.codexError);
   } finally { codexRunning = false; }
   S._cx = null;
-  if ($('.app')) { renderNav(); if (S.view === 'codex') { renderToolbar(); renderCodex(); } }
+  paintCodex();
   if (S.codex.state !== 'ok' || !S.codex.threads.length) return;
   try {
     const dirs = [...new Set(S.codex.threads.filter(t => t.continued).map(cxKey).filter(Boolean))];
     S.codexGit = await Core.codexGit(dirs);
-    if (S.view === 'codex') renderCodex();
+    paintCodex();
   } catch (e) { diag('codex git: ' + (e && e.message || e)); }
+}
+function paintCodex() {
+  if (!$('.app')) return;
+  if (userBusy()) { LIVE.pend.cxPaint = true; livePaintLater(); return; }
+  LIVE.pend.cxPaint = false;
+  renderNav();
+  if (S.view === 'codex') { const ct = $('#content'), sc = ct ? ct.scrollTop : 0; renderToolbar(); renderCodex(); if (ct) ct.scrollTop = sc; }
 }
 const cxKey = th => th.proot || th.cwd;
 /* What the person typed: Codex wraps it in context blocks and "# Files mentioned" headers. */
@@ -4067,7 +4698,10 @@ async function cxHandoff(id, b) {
     } catch (e) { diag('pano: ' + (e && e.message || e)); }
     try { await Core.writeText(file, note + '\n'); } catch (e) { diag('devir notu yazılamadı: ' + (e && e.message || e)); }
     let opened = false;
-    if (th.cwd) { try { opened = await Core.openClaudeCode(th.cwd, note); } catch (e) { diag('claude açılamadı: ' + (e && e.message || e)); } }
+    /* Windows hands links over through the shell, which is not made for very long ones: a long
+       note goes by its file (it is also on the clipboard). */
+    const ask = Core.isWin() && encodeURIComponent(note).length > 1800 ? t('hoShort', { path: (Core.base() + '/' + file).replace(/\//g, '\\') }) : note;
+    if (th.cwd) { try { opened = await Core.openClaudeCode(th.cwd, ask); } catch (e) { diag('claude açılamadı: ' + (e && e.message || e)); } }
     toast(opened ? t('codexHandoffOpened') : copied ? t('codexHandoffCopied') : t('codexHandoffSaved', { path: '~/.nerede-kaldim/' + file }), { action: t('codexHandoffShow'), fn: () => Core.reveal(file).catch(() => {}) });
   } finally { b.disabled = false; }
 }
@@ -4142,11 +4776,9 @@ document.addEventListener('keydown', e => {
   else if (k === 'p') { e.preventDefault(); quickSwitch(); }
   else if (k === '1' || k === '2' || k === '3' || k === '4') { e.preventDefault(); const v = { 1: 'inbox', 2: 'week', 3: 'recipes', 4: 'codex' }[k]; openView(S.view === v ? 'project' : v); }
 });
-function setMenu() {
-  const d = S.desktop; if (!d || !d.Menu) return;
-  d.Menu.setApplicationMenu([
-    { role: 'editMenu' },
-    { label: t('menuView'), submenu: [
+/* Windows has no application menu bar: the same items open from the ⋯ button in the toolbar. */
+function menuItems() {
+  return [
       { label: t('menuRefresh'), accelerator: 'CmdOrCtrl+R', click: () => refresh() },
       { label: t('menuSearch'), accelerator: 'CmdOrCtrl+K', click: () => focusSearch() },
       { label: t('menuNote'), accelerator: 'CmdOrCtrl+N', click: () => { if (S.view === 'map') { S.view = 'project'; showView(); } focusNote(); } },
@@ -4160,8 +4792,11 @@ function setMenu() {
       { type: 'separator' },
       { label: t('menuTray'), type: 'checkbox', checked: S.settings.tray !== false, click: () => toggleSetting('tray') },
       { label: t('menuShortcut'), type: 'checkbox', checked: S.settings.shortcut !== false, click: () => toggleSetting('shortcut') }
-    ] }
-  ]).catch(() => {});
+  ];
+}
+function setMenu() {
+  const d = S.desktop; if (!d || !d.Menu || S.win) return;
+  d.Menu.setApplicationMenu([{ role: 'editMenu' }, { label: t('menuView'), submenu: menuItems() }]).catch(() => {});
 }
 
 /* ====================== boot ====================== */
@@ -4192,12 +4827,13 @@ async function boot() {
   const api = window.claude;
   const desktop = api && api.use ? await api.use('desktop').catch(() => null) : null;
   S.desktop = desktop;
-  /* Everything this app reads with (sh, grep, awk, sqlite3, open) is macOS's own; elsewhere it
-     stops at a plain message instead of failing halfway. */
+  /* macOS reads with its own tools (sh, grep, awk, sqlite3, open), Windows with PowerShell and the
+     desktop API; anywhere else the app stops at a plain message instead of failing halfway. */
   const plat = desktop && desktop.os && desktop.os.platform
     ? await desktop.os.platform().catch(() => '')
     : /^win/i.test(navigator.platform || '') ? 'win32' : /linux/i.test(navigator.platform || '') ? 'linux' : '';
-  if (plat && plat !== 'darwin') return showGate('unsupported', { os: plat === 'win32' ? 'Windows' : plat === 'linux' ? 'Linux' : plat });
+  if (plat && plat !== 'darwin' && plat !== 'win32') return showGate('unsupported', { os: plat === 'linux' ? 'Linux' : plat });
+  if (plat === 'win32') { S.win = true; document.documentElement.classList.add('win'); await applyLang({ noTranslate: true }); }
   if (!desktop || !desktop.fs) {
     const state = desktop && desktop.install ? await desktop.install.state().catch(() => 'unavailable') : 'unavailable';
     return showGate('install', { state });

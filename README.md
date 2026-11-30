@@ -11,7 +11,7 @@ No notes to keep, no vault, no MCP server, no API key. It reads what is already 
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-D97757?style=flat-square)](#install-with-one-message)
 [![Codex chats too](https://img.shields.io/badge/Codex-chats_too-111111?style=flat-square)](#-your-codex-chats-on-their-own-page)
-[![macOS](https://img.shields.io/badge/app-macOS-999?style=flat-square)](#the-desktop-app)
+[![macOS and Windows](https://img.shields.io/badge/app-macOS_·_Windows-999?style=flat-square)](#the-desktop-app)
 [![Setup: one link](https://img.shields.io/badge/setup-one_link-2ea44f?style=flat-square)](#install-with-one-message)
 [![No MCP server](https://img.shields.io/badge/MCP_server-not_needed-5B9BD5?style=flat-square)](#built-entirely-inside-claude)
 [![Any language](https://img.shields.io/badge/languages-any-8A63D2?style=flat-square)](#any-language)
@@ -226,7 +226,7 @@ flowchart LR
 
 | In Claude Code | What it does |
 |---|---|
-| `/nerede-kaldim` | Opens the Nerede Kaldım app at this project (the panel, if the app isn't installed) |
+| `/nerede-kaldim` | Opens the Nerede Kaldım app at this project (the panel, if the app isn't installed; on Windows the panel, and the app goes there when you open it) |
 | `/where-was-i` | Opens the side panel |
 | `/leave-note <text>` · `/biraktim <text>` | Leaves a note for next time |
 | `/where-i-left-off:install-app` | Sets up the desktop app for you |
@@ -239,13 +239,15 @@ flowchart LR
 | ⌘1 · ⌘2 · ⌘3 · ⌘4 | Unfinished · This week · Recipes · Codex |
 | ⌘L | Link Map |
 | ⌘N | Write a note |
-| ⌘R | Refresh |
+| ⌘R | Refresh (it also keeps itself current while open) |
 
 ## The desktop app
 
-Run `/where-i-left-off:install-app` in Claude Code (or say yes when the installer offers it). Claude publishes the app from [skills/install-app/app.html](skills/install-app/app.html) as your own Claude Artifact; then click its name → **Install as app**, open **Nerede Kaldım** from the Dock and press **Start**.
+Run `/where-i-left-off:install-app` in Claude Code (or say yes when the installer offers it). Claude publishes the app from [skills/install-app/app.html](skills/install-app/app.html) as your own Claude Artifact; then click its name → **Install as app**, open **Nerede Kaldım** from the Dock (on Windows, the Start menu) and press **Start**.
 
-- **macOS only, for now.** The app reads with macOS's own tools (`sh`, `grep`, `awk`, `sqlite3`, `open`). On Windows or Linux it shows a short message and stops, without reading or changing anything.
+- **macOS and Windows.** On a Mac the app reads with macOS's own tools (`sh`, `grep`, `awk`, `sqlite3`, `open`). On Windows it lists files through the Claude app and does the rest with Windows PowerShell, which every Windows 10 and 11 has: its small read-only scripts are written to `~/.nerede-kaldim/ps/` and run from there. Shortcuts use Ctrl instead of ⌘, the settings live under the **⋯** button, and Codex chats are read from Codex's own log files (Windows has no `sqlite3` for its database). On Linux it shows a short message and stops, without reading or changing anything.
+- **Windows is new.** Its scripts give the same results as the macOS ones on the same data (checked on 336 real chats and Codex logs), and the Windows paths were tested on a simulated Windows disk, but it has not yet run on many Windows PCs. If something looks wrong there, please open an issue.
+- **It stays current while open.** Every few seconds it looks at the sizes and times of your Claude and Codex chat files (nothing is opened) and reads again only the side that changed. The new chat shows up while you watch, without a spinner, and where you were stays: the scroll position, the open project, open cards and a half-typed note. It waits while you click, type, select text or have a dialog open, and a very long chat never keeps your computer busy.
 - **Its window fits your screen.** The first time, it opens in the middle of the screen with room around it (at most 1280 × 840, never smaller than 720 × 520). After that it keeps the size you give it; only a window that ended up partly off the screen is moved back.
 - **Full access.** The app asks for full access to your computer. It uses it to read Claude Code's session files and your Codex chats and to run git, all read-only, and writes only to `~/.nerede-kaldim/`. Give full access only to apps you trust; its whole source is [one file](skills/install-app/app.html). It also asks to show its menu bar item and to register ⌥⇧K. Every update of the app asks for access again.
 - **Full screen.** Claude can't show its permission dialog over a full-screen window, so while a permission is still needed the window leaves full screen by itself and can go full screen again right after.
@@ -257,7 +259,7 @@ This whole project is two things Claude already runs. Nothing to host, nothing t
 | Piece | What it is | Needs |
 |---|---|---|
 | **The mod** | A [Claude Code](https://docs.claude.com/en/docs/claude-code) plugin: the memory note, a side panel and commands, in TypeScript | Claude Code |
-| **The desktop app** | A Claude Artifact installed as an app, with permission to read files and run git | The Claude desktop app on macOS |
+| **The desktop app** | A Claude Artifact installed as an app, with permission to read files and run git | The Claude desktop app on macOS or Windows |
 
 **No MCP server. No API key. No database of its own. No background service. No build step.**
 
@@ -335,7 +337,7 @@ A little: the note on the first message of a new chat is a few hundred tokens. T
 <details>
 <summary><b>Which systems does it run on?</b></summary>
 
-The desktop app runs on **macOS**; on Windows and Linux it shows a short message and stops. The mod is built and tested on macOS and reads the same files on Linux; Windows is not tested yet.
+The desktop app runs on **macOS** and **Windows**; on Linux it shows a short message and stops. The mod runs on macOS, Linux and Windows. On Windows, `/nerede-kaldim` can't start the installed app yet: it opens the side panel, and the app goes to that project as soon as you open it from the Start menu. Windows support is new: everything was checked against the macOS behaviour on real data and on a simulated Windows disk, but not yet on many Windows PCs.
 </details>
 
 <details>
@@ -414,7 +416,7 @@ Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
 
 ### Sistem
 
-Masaüstü uygulaması **macOS**'ta çalışır; Windows ya da Linux'ta kısa bir mesaj gösterip hiçbir şeyi okumadan durur. İlk açılışta pencere ekranın ortasında, kenarlardan pay bırakarak açılır; sonra senin verdiğin boyutu korur. Tam ekrandayken izin gerekirse pencere tam ekrandan kendisi çıkar, izin verilince yeniden tam ekran yapabilirsin.
+Masaüstü uygulaması **macOS** ve **Windows**'ta çalışır; Linux'ta kısa bir mesaj gösterip hiçbir şeyi okumadan durur. Windows'ta dosyaları Claude uygulaması üzerinden listeler, gerisini her Windows 10 ve 11'de olan PowerShell ile yapar; kısayollar ⌘ yerine Ctrl ile, ayarlar **⋯** düğmesinde. Windows desteği yeni: betikleri gerçek verilerde Mac'teki karşılıklarıyla aynı sonucu veriyor, ama henüz çok sayıda Windows bilgisayarda denenmedi. Açık dururken kendini yeniler: birkaç saniyede bir Claude ve Codex sohbet dosyalarının yalnızca boyutuna ve saatine bakar, bir şey değiştiyse o tarafı sessizce yeniden okur. Kaydırdığın yer, açık proje ve yarım yazdığın not yerinde kalır; tıklarken ya da yazarken bekler. İlk açılışta pencere ekranın ortasında, kenarlardan pay bırakarak açılır; sonra senin verdiğin boyutu korur. Tam ekrandayken izin gerekirse pencere tam ekrandan kendisi çıkar, izin verilince yeniden tam ekran yapabilirsin.
 
 ### Tamamen Claude'un içinde
 

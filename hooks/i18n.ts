@@ -81,7 +81,8 @@ export async function systemLang($: EngineInterface): Promise<Lang> {
     if (first) return cleanTag(first)
   } catch {}
   try {
-    const out = await $.process.run(['powershell', '-NoProfile', '-Command', '(Get-Culture).Name'], { timeoutMs: 5000 })
+    // stdin closed at once: Windows PowerShell 5.1 can wait on an open one before it exits.
+    const out = await $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', '(Get-Culture).Name'], { stdin: '', timeoutMs: 5000 })
     if (out.exitCode === 0 && out.stdout.trim()) return cleanTag(out.stdout)
   } catch {}
   return 'en'
@@ -206,6 +207,7 @@ const EN = {
   paneOpened: 'Where I Left Off panel opened.',
   appOpened: 'Opening the Where I Left Off app at {name}.',
   appMissing: "The Where I Left Off app isn't installed on this computer, so the panel opened instead. To install it, ask Claude to set up the Where I Left Off app.",
+  appMacOnly: 'On Windows the app can’t be started from here yet: open Where I Left Off from the Start menu and it goes to this project by itself. The panel is open meanwhile.',
   cmdApp: 'Opens the Where I Left Off app at this project',
   noteHow: 'Write your note after the command: /leave-note check the mobile layout first thing tomorrow',
   cmdPanel: 'Opens the panel showing where you left off in this project',
@@ -289,6 +291,7 @@ const TR: Table = {
   paneOpened: 'Nerede Kaldım paneli açıldı.',
   appOpened: 'Nerede Kaldım uygulaması {name} projesinde açılıyor.',
   appMissing: "Nerede Kaldım uygulaması bu bilgisayarda kurulu değil, o yüzden paneli açtım. Kurmak için Claude'a Nerede Kaldım uygulamasını kurmasını söyle.",
+  appMacOnly: "Windows'ta uygulama buradan henüz başlatılamıyor: Nerede Kaldım'ı Başlat menüsünden aç, bu projeye kendisi geçer. Bu arada paneli açtım.",
   cmdApp: 'Nerede Kaldım uygulamasını bu projede açar',
   noteHow: 'Notunu komutun yanına yaz: /biraktim yarın ilk iş mobil görünümü kontrol et',
   cmdPanel: 'Bu projede en son nerede kaldığını gösteren paneli açar',

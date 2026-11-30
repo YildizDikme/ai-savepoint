@@ -16,7 +16,53 @@ const WORKTREE_PREFIX = '--claude-worktrees-'
 /** Claude Code names a project's folder after its path, every other character a hyphen. */
 export const encodeProject = (path: string): string => path.replace(/[^a-zA-Z0-9]/g, '-')
 
-export const baseName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() ?? path
+// ---------------------------------------------------------------- paths
+//
+// On Windows, Claude Code's folders, transcripts and the paths written in them
+// read C:\Users\x\proj. Inside the mod every path takes one form, the one the
+// desktop app reads too: forward slashes, an upper-case drive letter, no
+// trailing slash, "." and ".." resolved (C:/Users/x/proj). Its folder name in
+// projects/ and memory/ is the same either way (C--Users-x-proj). A macOS or
+// Linux path is left exactly as it is.
+
+/**
+ * A Windows path as Windows writes it: on a drive (C:\, C:/) or a network share
+ * (\\server\share). One starting with // is read as POSIX, which also leaves a
+ * share already in the mod's form (//server/share) as it is.
+ */
+export const isWinPath = (p: string): boolean => /^[A-Za-z]:(?:[\\/]|$)/.test(p) || /^\\\\[^\\/]/.test(p)
+
+/** A path in the mod's one form: a Windows path as C:/Users/x/proj, any other as it is. */
+export function normPath(p: string): string {
+  if (!isWinPath(p)) return p
+  const isShare = !/^[A-Za-z]:/.test(p)
+  const segs = p.split(/[\\/]+/).filter(s => s !== '' && s !== '.')
+  const root = isShare ? `//${segs.slice(0, 2).join('/')}` : (segs[0] ?? '').toUpperCase()
+  const rest: string[] = []
+  for (const s of segs.slice(isShare ? 2 : 1)) {
+    if (s === '..') rest.pop()
+    else rest.push(s)
+  }
+  return rest.length > 0 ? `${root}/${rest.join('/')}` : isShare ? root : `${root}/`
+}
+
+/** `normPath`, and on Windows a Git Bash path too: /c/Users/x → C:/Users/x. */
+export function toKey(p: string, isWin: boolean): string {
+  const m = isWin ? /^\/([A-Za-z])(?=\/|$)(.*)$/.exec(p) : null
+  return normPath(m ? `${m[1]}:${m[2] || '/'}` : p)
+}
+
+/** What follows `dir/` in `p`, or null when it is not inside; on Windows letter case does not count. */
+function within(p: string, dir: string): string | null {
+  if (p.startsWith(dir + '/')) return p.slice(dir.length + 1)
+  if (isWinPath(dir) && p.toLowerCase().startsWith(dir.toLowerCase() + '/')) return p.slice(dir.length + 1)
+  return null
+}
+
+/** A name as the system compares it: on Windows letter case does not count. */
+const fold = (isWin: boolean) => (s: string): string => (isWin ? s.toLowerCase() : s)
+
+export const baseName = (path: string): string => normPath(path).replace(/\/+$/, '').split('/').pop() ?? path
 
 /** A local calendar day as YYYY-MM-DD. */
 export function dayKey(ms: number): string {
@@ -41,12 +87,47 @@ function tryParse(line: string): Record<string, unknown> | null {
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
 
+/**
+ * Whether Claude Code runs on Windows itself (WSL is Linux): as the session
+ * says, else by the shape of its folder.
+ */
+export async function onWindows($: Engine): Promise<boolean> {
+  try {
+    const { platform } = await $.session.info()
+    if (platform) return platform === 'windows'
+  } catch {}
+  try {
+    return isWinPath(await $.session.cwd())
+  } catch {
+    return false
+  }
+}
+
+/** Windows has no sh: the home folder is the profile folder, as for Claude Code itself. */
+async function windowsHome($: Engine): Promise<string> {
+  const profile = (await $.env.get('USERPROFILE'))?.trim()
+  if (profile) return toKey(profile, true)
+  const [drive, path] = await Promise.all([$.env.get('HOMEDRIVE'), $.env.get('HOMEPATH')])
+  return drive && path ? toKey(drive + path, true) : ''
+}
+
 export async function homeDir($: Engine): Promise<string> {
+  if (await onWindows($)) return windowsHome($)
   const r = await $.process.run(['sh', '-c', 'printf %s "$HOME"'], { timeoutMs: 5000 })
   return r.stdout.trim()
 }
 
 export async function configDir($: Engine): Promise<string> {
+  if (await onWindows($)) {
+    // Where this session's own transcript is: <config dir>/projects/<folder>/<id>.jsonl.
+    const transcript = toKey(await $.session.info().then(i => i.transcriptPath, () => ''), true)
+    const m = /^(.+)\/projects\/[^/]+\/[^/]+\.jsonl$/.exec(transcript)
+    if (m?.[1]) return m[1]
+    const set = (await $.env.get('CLAUDE_CONFIG_DIR'))?.trim()
+    if (set) return toKey(set, true)
+    const home = await windowsHome($)
+    return home ? `${home}/.claude` : ''
+  }
   const r = await $.process.run(['sh', '-c', 'printf %s "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"'], { timeoutMs: 5000 })
   return r.stdout.trim()
 }
@@ -79,7 +160,7 @@ export function parseWorktrees(porcelain: string): RawWorktree[] {
     .split('\n\n')
     .map(block => {
       const lines = block.split('\n')
-      const path = lines.find(l => l.startsWith('worktree '))?.slice(9) ?? ''
+      const path = normPath(lines.find(l => l.startsWith('worktree '))?.slice(9) ?? '')
       const ref = lines.find(l => l.startsWith('branch '))?.slice(7) ?? null
       const isGone = lines.some(l => l.startsWith('prunable'))
       return { path, branch: ref ? ref.replace(/^refs\/heads\//, '') : null, isGone }
@@ -89,9 +170,10 @@ export function parseWorktrees(porcelain: string): RawWorktree[] {
 }
 
 export async function readGit($: Engine, cwd: string): Promise<{ info: GitInfo; mainRoot: string } | null> {
-  const top = (await git($, cwd, ['rev-parse', '--show-toplevel']))?.trim()
+  // Git for Windows answers C:/Users/x/proj, nearly the mod's own form already.
+  const top = normPath((await git($, cwd, ['rev-parse', '--show-toplevel']))?.trim() ?? '')
   if (!top) return null
-  const common = (await git($, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']))?.trim()
+  const common = normPath((await git($, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']))?.trim() ?? '')
   const mainRoot = common?.endsWith('/.git') ? common.slice(0, -5) : top
 
   const [branch, status, log, worktreeList, recent] = await Promise.all([
@@ -249,9 +331,9 @@ export function parseTail(text: string, isWhole: boolean): TailRead {
 
   // A recap after the last task list means that list was wrapped up.
   const openSteps = plan && planAt > recapAt ? plan.slice(0, 6) : []
-  // A mentioned file reads as its name alone: @"/Users/…/kayit.mov" → [kayit.mov]
+  // A mentioned file reads as its name alone: @"/Users/…/kayit.mov" or @C:\Users\…\kayit.mov → [kayit.mov]
   const prompt = lastPrompt
-    ? oneLine(lastPrompt.replace(/@"([^"]+)"|@(\/\S+)/g, (_m, quoted: string | undefined, bare: string | undefined) => `[${baseName(quoted ?? bare ?? '')}]`), 280)
+    ? oneLine(lastPrompt.replace(/@"([^"]+)"|@(\/\S+|[A-Za-z]:[\\/]\S+)/g, (_m, quoted: string | undefined, bare: string | undefined) => `[${baseName(quoted ?? bare ?? '')}]`), 280)
     : null
 
   return {
@@ -273,7 +355,8 @@ type FoundFile = { path: string; id: string; size: number; mtimeMs: number; work
  * nothing yet or mostly worked in another folder. Used for the session that is
  * running now, which `readSessions` leaves out.
  */
-export async function readSessionFile($: Engine, path: string, key: string, home: string): Promise<SessionCard | null> {
+export async function readSessionFile($: Engine, transcript: string, key: string, home: string): Promise<SessionCard | null> {
+  const path = normPath(transcript)
   const { size } = await $.fs.stat(path)
   if (size === 0) return null
   const offset = Math.max(0, size - TAIL_BYTES)
@@ -285,12 +368,13 @@ export async function readSessionFile($: Engine, path: string, key: string, home
   const parts = path.split('/')
   const folder = parts[parts.length - 2] ?? ''
   const base = encodeProject(key)
+  const same = fold(isWinPath(key))
   const id = (parts[parts.length - 1] ?? '').replace(/\.jsonl$/, '')
   const { days: _days, ...card } = tail
   return {
     ...card,
     id,
-    worktree: folder.startsWith(base + WORKTREE_PREFIX) ? folder.slice(base.length + WORKTREE_PREFIX.length) : null,
+    worktree: same(folder).startsWith(same(base + WORKTREE_PREFIX)) ? folder.slice(base.length + WORKTREE_PREFIX.length) : null,
     insideWork: verdict.insideEdits > 0 || verdict.inside >= 20,
   }
 }
@@ -303,9 +387,11 @@ export async function readSessions(
 ): Promise<{ sessions: SessionCard[]; days: string[]; scanned: number; seen: string[] }> {
   const projects = `${dir}/projects`
   const base = encodeProject(key)
+  // On Windows c:\x and C:\x are one folder, which Claude Code may have filed under either.
+  const same = fold(isWinPath(key))
   const entries = await $.fs.list(projects).catch(() => [])
   const folders = entries.filter(
-    d => d.kind === 'dir' && (d.name === base || d.name.startsWith(base + WORKTREE_PREFIX)),
+    d => d.kind === 'dir' && (same(d.name) === same(base) || same(d.name).startsWith(same(base + WORKTREE_PREFIX))),
   )
 
   const files: FoundFile[] = []
@@ -320,7 +406,7 @@ export async function readSessions(
         id,
         size: f.size,
         mtimeMs: f.mtimeMs,
-        worktree: folder.name === base ? null : folder.name.slice(base.length + WORKTREE_PREFIX.length),
+        worktree: same(folder.name) === same(base) ? null : folder.name.slice(base.length + WORKTREE_PREFIX.length),
       })
     }
   }
@@ -370,29 +456,65 @@ const tally = (paths: string[], max: number): [string, number][] => {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, max)
 }
 
+const JSON_ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' }
+
+/** A piece of a JSON string as it reads, its escapes undone; one cut off at the end stays as it is. */
+const unescapeJson = (s: string): string =>
+  s.replace(/\\(?:u([0-9a-fA-F]{4})|([^u]))/g, (all: string, hex: string | undefined, c: string | undefined) =>
+    hex ? String.fromCharCode(parseInt(hex, 16)) : c !== undefined ? (JSON_ESCAPES[c] ?? c) : all,
+  )
+
+/** A path a Windows transcript holds, in the mod's form: C:\x, C:/x and /c/x alike, ~ the home folder. */
+function windowsPath(p: string, home: string): string {
+  return toKey(/^~(?=[\\/]|$)/.test(p) ? home + p.slice(1) : p, true)
+}
+
 /**
  * Only a command that goes into a folder to work there counts: "cd X && …" or
  * "git -C X …". Looking around (du, ls, find, rm on caches) names many folders
- * without working in any of them.
+ * without working in any of them. `command` is the text the transcript's JSON
+ * holds, escapes and all.
  */
 export function workFolders(command: string, home: string): string[] {
+  if (isWinPath(home)) return windowsWorkFolders(unescapeJson(command), home)
   const out: string[] = []
   const re = /(?:^|&&|;|\|\||\\n)\s*(?:cd|pushd)\s+\\?["']?((?:~|\/)[^\s"'\;&|)]+)|\bgit\s+-C\s+\\?["']?((?:~|\/)[^\s"'\;&|)]+)/g
   for (let m = re.exec(command); m; m = re.exec(command)) out.push((m[1] ?? m[2] ?? '').replace(/^~(?=\/|$)/, home))
   return out.filter(Boolean)
 }
 
+/**
+ * On Windows a command runs in Git Bash, PowerShell or cmd, and its folder may
+ * be C:\x, C:/x, /c/x or ~/x, quoted when it has spaces (C:\Users\First Last).
+ */
+function windowsWorkFolders(command: string, home: string): string[] {
+  const at = String.raw`(?:~|\/|[A-Za-z]:)`
+  const folder = String.raw`(?:"(${at}[^"]*)"|'(${at}[^']*)'|(${at}[^\s"';&|)]*))`
+  const re = new RegExp(
+    String.raw`(?:^|&&|;|\|\||\n)\s*(?:cd|pushd|chdir|Set-Location)\s+(?:\/d\s+|-(?:Literal)?Path\s+)?${folder}|\bgit\s+-C\s+${folder}`,
+    'gi',
+  )
+  const out: string[] = []
+  for (let m = re.exec(command); m; m = re.exec(command)) out.push(windowsPath(m.slice(1).find(Boolean) ?? '', home))
+  return out.filter(Boolean)
+}
+
 /** Temp files, memory notes, caches and system folders are bookkeeping, not the work itself. */
 export function isNeutral(p: string, home: string): boolean {
-  if (!home || !p.startsWith(home + '/')) return true
-  const rest = p.slice(home.length + 1)
+  const rest = home ? within(p, home) : null
+  if (rest === null) return true
+  if (isWinPath(home)) {
+    if (/^(AppData|Application Data|Local Settings|\.cache|\.npm|\.nvm|\.config|\.local|\.ssh|\.git)(\/|$)/i.test(rest)) return true
+    return /^\.claude(\/|$)/i.test(rest) && !/^\.claude\/dev-mods\//i.test(rest)
+  }
   if (/^(Library|Applications|\.Trash|\.cache|\.npm|\.nvm|\.config|\.local|\.ssh|\.zsh|\.bash|\.git)(\/|$)/.test(rest)) return true
   return /^\.claude(\/|$)/.test(rest) && !/^\.claude\/dev-mods\//.test(rest)
 }
 
 function folderKey(p: string, isFile: boolean, home: string): string {
-  if (home && p.startsWith(home + '/')) {
-    const segs = p.slice(home.length + 1).split('/')
+  const rest = home ? within(p, home) : null
+  if (rest !== null) {
+    const segs = rest.split('/')
     const depth = (segs[0] ?? '').startsWith('.') ? 4 : 2
     return home + '/' + segs.slice(0, Math.max(1, Math.min(depth, segs.length - (isFile ? 1 : 0)))).join('/')
   }
@@ -402,7 +524,8 @@ function folderKey(p: string, isFile: boolean, home: string): string {
 /** How much a session worked inside `root`, and where else it mostly worked. */
 export function judgeWork(t: Touched | undefined, root: string, home: string): { away: string | null; inside: number; insideEdits: number } {
   if (!t || !root) return { away: null, inside: 0, insideEdits: 0 }
-  const inRoot = (p: string) => p === root || p.startsWith(root + '/')
+  const same = fold(isWinPath(root))
+  const inRoot = (p: string) => p === root || within(p, root) !== null || same(p) === same(root)
   let inside = 0
   let outside = 0
   let insideEdits = 0
@@ -431,6 +554,42 @@ const TOUCH_SCRIPT = `while IFS= read -r f; do
 done`
 
 /**
+ * TOUCH_SCRIPT for Windows, which has no sh, tail, grep or sed: Windows
+ * PowerShell 5.1 reads the last 20 MB of each file named in it and writes the
+ * same lines, as UTF-8 whatever the console's code page. A command is kept up
+ * to 250 characters with its quotes, since Windows folders often have spaces.
+ * One line, every statement ended by ";", and no double quote, so it passes
+ * as one argument untouched.
+ */
+export function touchScriptWindows(files: readonly string[]): string {
+  // PowerShell takes ‘ ’ ‚ ‛ for single quotes too; each is doubled inside one.
+  const list = files.map(f => `'${f.replace(/['‘’‚‛]/g, q => q + q)}'`).join(',')
+  return String.raw`
+$re = [regex]'\x22name\x22:\x22(?:Edit|Write|MultiEdit|NotebookEdit)\x22,\x22input\x22:\{[^{}\n]{0,200}\x22(?:file_path|notebook_path)\x22:\x22([^\x22\n]+)\x22|\x22name\x22:\x22(?:Bash|PowerShell)\x22,\x22input\x22:\{\x22command\x22:\x22((?:[^\x22\\\n]|\\.){0,250})';
+$sb = New-Object System.Text.StringBuilder;
+foreach ($f in @(${list})) {
+  [void]$sb.Append('@@F ').Append($f).Append([char]10);
+  try {
+    $s = [IO.File]::Open($f, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete));
+    try {
+      $n = [int][Math]::Min($s.Length, 20000000);
+      [void]$s.Seek(-$n, [IO.SeekOrigin]::End);
+      $b = New-Object byte[] $n;
+      $r = 0;
+      while ($r -lt $n) { $k = $s.Read($b, $r, $n - $r); if ($k -le 0) { break }; $r += $k }
+    } finally { $s.Close() };
+    $ms = $re.Matches([Text.Encoding]::UTF8.GetString($b, 0, $r));
+    $i = [Math]::Max(0, $ms.Count - 700);
+    while ($i -lt $ms.Count) { $m = $ms[$i]; if ($m.Groups[1].Success) { [void]$sb.Append('E ').Append($m.Groups[1].Value) } else { [void]$sb.Append('B ').Append($m.Groups[2].Value) }; [void]$sb.Append([char]10); $i++ }
+  } catch {}
+};
+$y = [Text.Encoding]::UTF8.GetBytes($sb.ToString());
+$o = [Console]::OpenStandardOutput();
+$o.Write($y, 0, $y.Length);
+$o.Flush()`.replace(/\n\s*/g, ' ').trim()
+}
+
+/**
  * Reads what each transcript touched, from its last 20 MB. A transcript that has
  * not grown since the last read comes from a cache file instead of being read again.
  */
@@ -451,13 +610,19 @@ export async function readTouched($: Engine, files: { path: string; size: number
   if (todo.length === 0) return out
 
   const sizes = new Map(files.map(f => [f.path, f.size]))
+  const isWin = isWinPath(home)
   const chunks: string[][] = [[], [], []]
   todo.forEach((p, i) => chunks[i % 3]?.push(p))
-  const results = await Promise.all(
-    chunks.filter(c => c.length > 0).map(list =>
-      $.process.run(['/bin/sh', '-c', TOUCH_SCRIPT], { stdin: list.join('\n') + '\n', timeoutMs: 90_000 }).catch(() => null),
-    ),
-  )
+  const run = (list: string[]) =>
+    (isWin
+      ? $.process.run(['powershell', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', touchScriptWindows(list)], { stdin: '', timeoutMs: 90_000 })
+      : $.process.run(['/bin/sh', '-c', TOUCH_SCRIPT], { stdin: list.join('\n') + '\n', timeoutMs: 90_000 })
+    ).catch(() => null)
+  // On Windows the paths travel inside the command line, which holds 32 767 characters:
+  // 40 paths at a time, three PowerShells at once.
+  const parts = isWin ? todo.reduce<string[][]>((a, p, i) => (i % 40 ? a[a.length - 1]?.push(p) : a.push([p]), a), []) : chunks.filter(c => c.length > 0)
+  const results: Awaited<ReturnType<typeof run>>[] = []
+  for (let i = 0; i < parts.length; i += 3) results.push(...(await Promise.all(parts.slice(i, i + 3).map(run))))
   for (const r of results) {
     if (!r) continue
     let file: string | null = null
@@ -469,7 +634,8 @@ export async function readTouched($: Engine, files: { path: string; size: number
       out.set(file, t)
       cache[file] = t
     }
-    for (const line of r.stdout.split('\n')) {
+    for (const row of r.stdout.split('\n')) {
+      const line = isWin ? row.replace(/\r$/, '') : row
       if (line.startsWith('@@F ')) {
         flush()
         file = line.slice(4).trim()
@@ -478,7 +644,7 @@ export async function readTouched($: Engine, files: { path: string; size: number
         continue
       }
       if (line.length < 3) continue
-      if (line[0] === 'E') edits.push(line.slice(2).replace(/^~(?=\/)/, home))
+      if (line[0] === 'E') edits.push(isWin ? windowsPath(unescapeJson(line.slice(2)), home) : line.slice(2).replace(/^~(?=\/)/, home))
       else if (line[0] === 'B') cmds.push(...workFolders(line.slice(2), home))
     }
     flush()

@@ -1,6 +1,6 @@
 {
   "name": "where-i-left-off",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Memory for Claude Code: every new chat starts knowing where you left off in that project, read from your own earlier sessions and git on your computer. Adds a side panel, notes for your future self, a one-click briefing and /nerede-kaldim, which opens the Nerede Kaldım Mac app: unfinished steps across projects, your Codex chats with a one-click handoff to Claude, tags and links, recipes and a weekly story. Works in any language.",
   "author": {
     "name": "Yıldız Dikme",
@@ -21,7 +21,8 @@
     "desktop-app",
     "codex",
     "handoff",
-    "macos"
+    "macos",
+    "windows"
   ],
   "types": "./types/index.d.ts"
 }

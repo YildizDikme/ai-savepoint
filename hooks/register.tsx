@@ -25,7 +25,7 @@ import {
   type Words,
   writtenLang,
 } from './i18n'
-import { baseName, configDir, homeDir, readGit, readSessionFile, readSessions } from './scan'
+import { baseName, configDir, homeDir, onWindows, readGit, readSessionFile, readSessions, toKey } from './scan'
 import { changeProject, mergeSessions, readMemory, readProject, saveBrief, saveSession, writeMemory } from './store'
 import {
   activitySvg,
@@ -93,6 +93,16 @@ async function getHome($: Engine): Promise<string> {
   return home
 }
 
+/**
+ * The folder this chat is in, in the mod's one path form: on Windows
+ * C:/Users/x/proj, as the project's key in ~/.nerede-kaldim/ and the desktop app
+ * have it; elsewhere exactly as Claude Code gives it.
+ */
+async function sessionCwd($: Engine): Promise<string> {
+  const [cwd, isWin] = await Promise.all([$.session.cwd(), onWindows($)])
+  return toKey(cwd, isWin)
+}
+
 /** Reads sessions, saved memory, git and notes; a second call while one runs waits for that one. */
 function load($: Engine): Promise<void> {
   running ??= loadOnce($).finally(() => {
@@ -105,7 +115,7 @@ async function loadOnce($: Engine): Promise<void> {
   await update($, loading, () => true)
   const now = await $.clock.now()
   try {
-    const cwd = await $.session.cwd()
+    const cwd = await sessionCwd($)
     triedCwd = cwd
     if (isSpare(cwd)) return
     const [dir, sessionId, repo, h] = await Promise.all([
@@ -162,7 +172,7 @@ async function loadOnce($: Engine): Promise<void> {
 
 /** The snapshot, if it was read for the folder this chat is in now. */
 async function currentSnapshot($: Engine): Promise<Snapshot | null> {
-  const [have, cwd] = await Promise.all([read($, snapshot), $.session.cwd()])
+  const [have, cwd] = await Promise.all([read($, snapshot), sessionCwd($)])
   return have && !have.error && have.cwd === cwd ? have : null
 }
 
@@ -189,7 +199,7 @@ async function snapshotSoon($: Engine, waitMs: number): Promise<Snapshot | null>
 async function savedSnapshot($: Engine, now: number): Promise<Snapshot | null> {
   const h = await getHome($)
   if (!h) return null
-  const cwd = await $.session.cwd()
+  const cwd = await sessionCwd($)
   if (isSpare(cwd)) return null
   const repo = await readGit($, cwd).catch(() => null)
   const key = repo?.mainRoot ?? cwd
@@ -297,7 +307,7 @@ const kick = ($: Engine) => void $.clock.after(0, () => void load($))
 async function refreshGit($: Engine): Promise<void> {
   const current = await read($, snapshot)
   if (!current?.git) return
-  const repo = await readGit($, await $.session.cwd())
+  const repo = await readGit($, await sessionCwd($))
   if (!repo) return
   await update($, snapshot, s => (s && s.key === repo.mainRoot ? { ...s, git: repo.info } : s))
 }
@@ -307,7 +317,7 @@ async function saveNote($: Engine, text: string): Promise<boolean> {
   const h = await getHome($)
   if (clean === '' || !h) return false
   const current = await read($, snapshot)
-  const key = current?.key || (await $.session.cwd())
+  const key = current?.key || (await sessionCwd($))
   const note: Note = { text: clean.slice(0, 600), at: await $.clock.now(), branch: current?.git?.branch ?? null }
   let notes: Note[] = []
   await changeProject($, h, key, entry => {
@@ -432,6 +442,9 @@ function languageOptions(current: Lang): Lang[] {
  * project: the project's folder goes into ~/.nerede-kaldim/ac.json, which the app
  * reads when it opens or comes to the front. Apps are found in Claude Apps by name
  * and opened by their path, so an old copy in the Trash is never the one opened.
+ * On macOS the installed app is an .app bundle in Claude Apps that OPEN_APP starts; on
+ * Windows the mod has no way to start it yet, so the panel opens, and the app goes to
+ * this project (ac.json) as soon as the person opens it.
  */
 const APP_NAMES = ['Nerede Kaldım', 'Where I Left Off', 'Kaldığım Yer']
 const OPEN_APP = `for d in "$HOME/Applications/Claude Apps" "/Applications/Claude Apps"; do
@@ -449,15 +462,16 @@ async function openAppCommand($: Engine) {
   const w = await words($)
   const h = await getHome($)
   const current = await read($, snapshot)
-  const key = current?.key || (await $.session.cwd())
+  const key = current?.key || (await sessionCwd($))
   if (h && key) {
     await $.fs.write(`${h}/.nerede-kaldim/ac.json`, JSON.stringify({ key, at: await $.clock.now() })).catch(() => {})
   }
-  const r = await $.process.run(['/bin/sh', '-c', OPEN_APP], { timeoutMs: 15_000 }).catch(() => null)
+  const isWin = await onWindows($)
+  const r = isWin ? null : await $.process.run(['/bin/sh', '-c', OPEN_APP], { timeoutMs: 15_000 }).catch(() => null)
   if (r && r.exitCode === 0) return { text: w.t('appOpened', { name: baseName(key || '') }), isTextDisplayOnly: true as const }
   await openPane($, true)
   kick($)
-  return { text: w.t('appMissing'), isTextDisplayOnly: true as const }
+  return { text: w.t(isWin ? 'appMacOnly' : 'appMissing'), isTextDisplayOnly: true as const }
 }
 
 async function openCommand($: Engine) {
@@ -557,7 +571,7 @@ export const register: Register = on => {
     const when = (ms: number) => ago(ms, now, lang)
 
     // The chat moved (out of the spare folder it started in): read the new folder.
-    const cwd = await $.session.cwd().catch(() => '')
+    const cwd = await sessionCwd($).catch(() => '')
     if (cwd !== '' && !isBusy && !isSpare(cwd) && cwd !== triedCwd && snap?.cwd !== cwd) kick($)
 
     // ------------------------------------------------ first load
