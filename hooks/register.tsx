@@ -467,11 +467,13 @@ async function openAppCommand($: Engine) {
     await $.fs.write(`${h}/.nerede-kaldim/ac.json`, JSON.stringify({ key, at: await $.clock.now() })).catch(() => {})
   }
   const isWin = await onWindows($)
-  const r = isWin ? null : await $.process.run(['/bin/sh', '-c', OPEN_APP], { timeoutMs: 15_000 }).catch(() => null)
+  // OPEN_APP looks for the macOS .app bundle; on Linux there is none to find.
+  const isLinux = !isWin && (await $.session.info().then(i => i.platform === 'linux' || i.platform === 'wsl', () => false))
+  const r = isWin || isLinux ? null : await $.process.run(['/bin/sh', '-c', OPEN_APP], { timeoutMs: 15_000 }).catch(() => null)
   if (r && r.exitCode === 0) return { text: w.t('appOpened', { name: baseName(key || '') }), isTextDisplayOnly: true as const }
   await openPane($, true)
   kick($)
-  return { text: w.t(isWin ? 'appMacOnly' : 'appMissing'), isTextDisplayOnly: true as const }
+  return { text: w.t(isWin ? 'appMacOnly' : isLinux ? 'appLinux' : 'appMissing'), isTextDisplayOnly: true as const }
 }
 
 async function openCommand($: Engine) {

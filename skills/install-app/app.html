@@ -681,6 +681,17 @@ echo '@@END'
 </script>
 
 <!-- A new Claude Code session in $F with $Q (an encoded claude://code/new link) typed in. -->
+<!-- Linux: links open with xdg-open. -->
+<script type="text/plain" id="sh-claude-new-linux">
+[ -d "$F" ] || { echo '@@NOFOLDER'; exit 0; }
+command -v xdg-open >/dev/null 2>&1 || { echo 'xdg-open is not installed' >&2; exit 4; }
+xdg-open "$Q"
+</script>
+<script type="text/plain" id="sh-open-linux">
+command -v xdg-open >/dev/null 2>&1 || { echo 'xdg-open is not installed' >&2; exit 4; }
+xdg-open "$U"
+</script>
+
 <script type="text/plain" id="sh-claude-new">
 [ -d "$F" ] || { echo '@@NOFOLDER'; exit 0; }
 open "$Q"
@@ -905,7 +916,7 @@ if ($mode -eq 'claude') {
 <script id="core">
 /* Everything that reads the computer. No DOM in here. */
 var Core = (function () {
-  var D = null, HOME = '', BASE = '', SH = {}, IS_WIN = false;
+  var D = null, HOME = '', BASE = '', SH = {}, IS_WIN = false, IS_LINUX = false;
   var recs = [], memories = [], roots = {}, infoByKey = {}, infoAt = 0, scanFiles = {}, scanMems = [];
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var shq = function (s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; };
@@ -944,7 +955,15 @@ var Core = (function () {
     }
     throw last;
   }
+  /* Linux runs the very same scripts with GNU tools: only stat is spelled differently. */
+  var GNU_STAT = [["stat -f '%z %N'", "stat -c '%s %n'"], ["stat -f '%m %N'", "stat -c '%Y %n'"], ["stat -f '%m %z'", "stat -c '%Y %s'"], ['stat -f %m', 'stat -c %Y']];
+  function port(script) {
+    if (!IS_LINUX) return script;
+    GNU_STAT.forEach(function (p) { script = script.split(p[0]).join(p[1]); });
+    return script;
+  }
   function run(script, input, timeout) {
+    script = port(script);
     var opts = { timeout: timeout || 120000 };
     if (input != null) opts.input = input;
     var cmd = '/bin/sh -c ' + shq('H=' + shq(HOME) + '\n' + script);
@@ -966,8 +985,9 @@ var Core = (function () {
   function excluded(p) {
     if (IS_WIN) return excludedWin(p);
     if (!p || p[0] !== '/' || p === '/' || p === HOME) return true;
-    if (p.indexOf(HOME + '/') !== 0 && p.indexOf('/Volumes/') !== 0) return true;
+    if (p.indexOf(HOME + '/') !== 0 && p.indexOf('/Volumes/') !== 0 && !(IS_LINUX && /^\/(mnt|media|srv)\//.test(p))) return true;
     var bad = ['/Library', '/.claude', '/.nerede-kaldim', '/.Trash', '/.cache', '/.npm', '/.nvm', '/.cargo', '/.local'];
+    if (IS_LINUX) bad = bad.concat(['/.config', '/.codex', '/snap', '/.var']);
     for (var i = 0; i < bad.length; i++) { var b = HOME + bad[i]; if (p === b || p.indexOf(b + '/') === 0) return true; }
     return false;
   }
@@ -1828,7 +1848,7 @@ var Core = (function () {
       return true;
     }
     var link = 'claude://code/new?folder=' + encodeURIComponent(folder) + (prompt ? '&q=' + encodeURIComponent(prompt) : '');
-    var r = await run('F=' + shq(folder) + '\nQ=' + shq(link) + '\n' + SH.claudeNew, null, 20000);
+    var r = await run('F=' + shq(folder) + '\nQ=' + shq(link) + '\n' + (IS_LINUX ? SH.claudeNewLinux : SH.claudeNew), null, 20000);
     if (/@@NOFOLDER/.test(r.stdout || '')) return false;
     var code = r && (r.exitCode != null ? r.exitCode : r.code);
     if (code) throw new Error(String(r.stderr || '').trim() || 'open: ' + code);
@@ -1842,8 +1862,11 @@ var Core = (function () {
       var wf = /@@FAIL (.*)/.exec(wr.stdout || ''); if (wf) throw new Error(wf[1]);
       return;
     }
+    /* Codex has no desktop app on Linux: a codex:// link opens only if something there handles
+       it; otherwise this fails and the page copies `codex resume <id>` for the Codex CLI. */
+    if (IS_LINUX && !id) throw new Error('Codex app: macOS and Windows only');
     var r = id
-      ? await run('U=' + shq('codex://threads/' + id) + '\n' + SH.codexOpen, null, 60000)
+      ? await run('U=' + shq('codex://threads/' + id) + '\n' + (IS_LINUX ? SH.openLinux : SH.codexOpen), null, 60000)
       : await run('open -b com.openai.codex', null, 20000);
     var code = r && (r.exitCode != null ? r.exitCode : r.code);
     if (code) throw new Error(String(r.stderr || '').trim() || 'open: ' + code);
@@ -1876,13 +1899,14 @@ var Core = (function () {
   return {
     init: async function (desktop, scripts) {
       D = desktop; SH = scripts;
-      try { IS_WIN = String(await D.os.platform()) === 'win32'; } catch (e) { IS_WIN = false; }
+      var plat = ''; try { plat = String(await D.os.platform()); } catch (e) {}
+      IS_WIN = plat === 'win32'; IS_LINUX = plat === 'linux';
       HOME = slash(String(await retry(function () { return D.os.homedir(); }))).replace(/\/+$/, '');
       BASE = HOME + '/.nerede-kaldim';
       return HOME;
     },
-    sh: function (script) { return IS_WIN ? Promise.resolve({ stdout: '', stderr: '', code: 0 }) : run(script, null, 20000); },
-    isWin: function () { return IS_WIN; }, keyOf: keyOf,
+    sh: function (script) { return IS_WIN || IS_LINUX ? Promise.resolve({ stdout: '', stderr: '', code: 0 }) : run(script, null, 20000); },
+    isWin: function () { return IS_WIN; }, isLinux: function () { return IS_LINUX; }, keyOf: keyOf,
     scan: scan, build: build, deepScan: deepScan, gitDetail: gitDetail, readNotes: readNotes, changeNotes: changeNotes, entry: entry,
     readRel: readRel, changeRel: changeRel, relBlank: relBlank,
     readStore: readStore, changeStore: changeStore, storeBlank: storeBlank, weekCommits: weekCommits,
@@ -1894,7 +1918,7 @@ var Core = (function () {
     writeJSON: function (name, data) { return writeFile(name, JSON.stringify(data, null, 2)); },
     openFolder: async function (dir) {
       try { await retry(function () { return D.shell.openPath(nat(dir)); }); }
-      catch (e) { if (IS_WIN) throw e; await run('open ' + shq(dir)); }
+      catch (e) { if (IS_WIN) throw e; await run((IS_LINUX ? 'xdg-open ' : 'open ') + shq(dir)); }
     },
     dayKey: dayKey, baseName: baseName, dirOf: dirOf, home: function () { return HOME; },
     _test: { parseExtract: parseExtract, dirsFromCmd: dirsFromCmd, decodeStr: decodeStr, extractTags: extractTags, norm: norm, slash: slash, excluded: excluded, keyOf: keyOf, dirOf: dirOf, parseRollouts: parseRollouts }
@@ -1987,7 +2011,7 @@ const TR = {
   welcomeTitle: 'Nerede kaldığını birlikte bulalım',
   welcomeBody: 'Nerede Kaldım her projede en son ne yaptığını, neyin yarım kaldığını ve ilk ne yapman gerektiğini tek bakışta gösterir.',
   reads1: 'Claude Code oturumları', reads2: 'Modun hafızası ve notların', reads3: 'Projelerinin git durumu', reads4: 'Codex sohbetlerin (varsa, yalnızca okunur)',
-  macOnlyTitle: 'Şimdilik macOS ve Windows', macOnlyBody: "Nerede Kaldım şu an macOS ve Windows'ta çalışıyor. Bu bilgisayarda ({os}) hiçbir şeyi okumadan ve değiştirmeden burada duruyor.",
+  macOnlyTitle: 'Şimdilik macOS, Windows ve Linux', macOnlyBody: "Nerede Kaldım şu an macOS, Windows ve Linux'ta çalışıyor. Bu bilgisayarda ({os}) hiçbir şeyi okumadan ve değiştirmeden burada duruyor.",
   writesOnly: 'Hiçbir dosyanı değiştirmez. Yazdığı tek yer {path}.',
   welcomeAsk: "Başla'ya basınca dosyaları okuyup komut çalıştırabilmek için tam erişim isteyecek.",
   start: 'Başla',
@@ -2196,7 +2220,7 @@ const EN = {
   welcomeTitle: "Let's find where you left off",
   welcomeBody: 'Where I Left Off shows, for each project, what you did last, what was left unfinished and what to do first.',
   reads1: 'Claude Code sessions', reads2: "The mod's memory and your notes", reads3: 'Git state of your projects', reads4: 'Your Codex chats (if any, read only)',
-  macOnlyTitle: 'macOS and Windows for now', macOnlyBody: 'Where I Left Off works on macOS and Windows for now. On this computer ({os}) it stops here without reading or changing anything.',
+  macOnlyTitle: 'macOS, Windows and Linux for now', macOnlyBody: 'Where I Left Off works on macOS, Windows and Linux for now. On this computer ({os}) it stops here without reading or changing anything.',
   writesOnly: 'It never changes your files. The only place it writes is {path}.',
   welcomeAsk: 'When you press Start it asks for full access, so it can read files and run commands.',
   start: 'Start',
@@ -2396,7 +2420,8 @@ async function applyLang(opts = {}) {
   if (S.win) S.words = winWords(S.words);
   setMenu();
 }
-/* Windows: the same words with its own keys and places (Ctrl and Alt, the Start menu, File Explorer). */
+/* Windows and Linux: the same words with their own keys and places (Ctrl and Alt, the Start menu
+   or the applications menu, File Explorer or the file manager). */
 const winMemo = new WeakMap();
 function winWords(w) {
   if (winMemo.has(w)) return winMemo.get(w);
@@ -2409,13 +2434,13 @@ function winText(s) {
   return String(s).replace(/⌘Q/g, 'Alt+F4').replace(/⌃⌘F/g, 'F11')
     .replace(/ ya da sol üstteki yeşil düğme/g, '').replace(/ or the green button at the top left/g, '')
     .replace(/⌘⇧/g, 'Ctrl+Shift+').replace(/⌥⇧/g, 'Alt+Shift+').replace(/⌘/g, 'Ctrl+').replace(/⌥/g, 'Alt+').replace(/⇧/g, 'Shift+')
-    .replace(/Dock'tan ya da Launchpad'den/g, 'Başlat menüsünden').replace(/Dock'tan/g, 'Başlat menüsünden')
-    .replace(/from the Dock or Launchpad/g, 'from the Start menu').replace(/from the Dock/g, 'from the Start menu')
-    .replace(/Show in Finder/g, 'Show in File Explorer').replace(/in Finder/g, 'in File Explorer')
+    .replace(/Dock'tan ya da Launchpad'den/g, S.linux ? 'uygulama menüsünden' : 'Başlat menüsünden').replace(/Dock'tan/g, S.linux ? 'uygulama menüsünden' : 'Başlat menüsünden')
+    .replace(/from the Dock or Launchpad/g, S.linux ? 'from your applications menu' : 'from the Start menu').replace(/from the Dock/g, S.linux ? 'from your applications menu' : 'from the Start menu')
+    .replace(/Show in Finder/g, S.linux ? 'Show in file manager' : 'Show in File Explorer').replace(/in Finder/g, S.linux ? 'in the file manager' : 'in File Explorer')
     .replace(/Menü çubuğunda/g, 'Sistem tepsisinde').replace(/menü çubuğunda/g, 'sistem tepsisinde').replace(/menu bar/g, 'system tray');
 }
 const kb = s => (S.win ? winText(s) : s);
-const I18N_V = 6;
+const I18N_V = 7;
 async function translate(base) {
   if (S.translating) return;
   const sample = window.claude ? await window.claude.use('sample').catch(() => null) : null;
@@ -2750,6 +2775,7 @@ async function start() {
         codex: $('#sh-codex').textContent, codexGit: $('#sh-codex-git').textContent, codexOpen: $('#sh-codex-open').textContent,
         codexThread: $('#sh-codex-thread').textContent, claudeNew: $('#sh-claude-new').textContent,
         codexRollout: $('#sh-codex-rollout').textContent, watch: $('#sh-watch').textContent,
+        claudeNewLinux: $('#sh-claude-new-linux').textContent, openLinux: $('#sh-open-linux').textContent,
         ps: Object.fromEntries([...document.querySelectorAll('script[type="text/plain"][id^="ps-"]')].map(el => [el.id.slice(3), el.textContent]))
       });
       S.ready = true;
@@ -4827,13 +4853,14 @@ async function boot() {
   const api = window.claude;
   const desktop = api && api.use ? await api.use('desktop').catch(() => null) : null;
   S.desktop = desktop;
-  /* macOS reads with its own tools (sh, grep, awk, sqlite3, open), Windows with PowerShell and the
-     desktop API; anywhere else the app stops at a plain message instead of failing halfway. */
+  /* macOS and Linux read with sh, grep, awk and sqlite3, Windows with PowerShell and the desktop
+     API; anywhere else the app stops at a plain message instead of failing halfway. */
   const plat = desktop && desktop.os && desktop.os.platform
     ? await desktop.os.platform().catch(() => '')
     : /^win/i.test(navigator.platform || '') ? 'win32' : /linux/i.test(navigator.platform || '') ? 'linux' : '';
-  if (plat && plat !== 'darwin' && plat !== 'win32') return showGate('unsupported', { os: plat === 'linux' ? 'Linux' : plat });
-  if (plat === 'win32') { S.win = true; document.documentElement.classList.add('win'); await applyLang({ noTranslate: true }); }
+  if (plat && plat !== 'darwin' && plat !== 'win32' && plat !== 'linux') return showGate('unsupported', { os: plat });
+  /* Windows and Linux: Ctrl keys, the ⋯ menu instead of a menu bar, their own words for places. */
+  if (plat === 'win32' || plat === 'linux') { S.win = true; S.linux = plat === 'linux'; document.documentElement.classList.add('win'); await applyLang({ noTranslate: true }); }
   if (!desktop || !desktop.fs) {
     const state = desktop && desktop.install ? await desktop.install.state().catch(() => 'unavailable') : 'unavailable';
     return showGate('install', { state });
