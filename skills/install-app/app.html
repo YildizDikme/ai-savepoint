@@ -316,6 +316,37 @@ h2, h3 { text-wrap: balance; }
 .cx-gname { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg-2); }
 .cx-dirty { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--warn); }
 .cx-hidden .linkish { color: var(--accent); font-weight: 560; }
+.hsearch { display: flex; gap: 8px; align-items: center; }
+.hs-box { flex: 1; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 9px; color: var(--fg-3); }
+.hs-box:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.hs-box input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--fg); font-size: 14px; }
+.hs-box input::-webkit-search-cancel-button { display: none; }
+.hl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.hl-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); }
+.hl-top { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.hl-kind { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: var(--accent); }
+.hl-git .hl-kind { color: var(--warn); }
+.hl-kind .i { width: 14px; height: 14px; }
+.hl-proj { margin-left: auto; color: var(--fg-3); font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-x { flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-3); margin-right: -6px; }
+.hl-x:hover { background: var(--sel); color: var(--fg); }
+.hl-x .i { width: 13px; height: 13px; }
+.hl-main { margin: 2px 0 0; font: 620 15px/1.35 var(--font-display); }
+.hl-why { margin: 0; font-size: 12.5px; color: var(--fg-2); }
+.hl-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#hbody { display: flex; flex-direction: column; gap: 26px; }
+.sr-sec { display: flex; flex-direction: column; }
+.sr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sr-row { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; color: var(--fg); font: inherit; cursor: pointer; }
+.sr-row:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.sr-top { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--fg-2); }
+.sr-chip { margin-left: 0; }
+.sr-title { font-weight: 600; font-size: 13.5px; }
+.sr-snip, .sr-hit { font-size: 12.5px; color: var(--fg-2); line-height: 1.45; }
+.sr-row mark, .sr-hit mark { background: var(--accent-soft); color: var(--fg); border-radius: 3px; padding: 0 1px; box-shadow: inset 0 -1px 0 var(--accent-line); }
+.sr-deep .sr-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.sr-hits { list-style: none; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 9px 9px; display: flex; flex-direction: column; gap: 6px; }
+.sr-wait { display: flex; align-items: center; gap: 10px; color: var(--fg-2); font-size: 13px; padding: 8px 0; }
 .pane-empty { padding: 56px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--fg-3); text-align: center; }
 .pane-empty .i { width: 26px; height: 26px; }
 .pane-empty p { margin: 0; }
@@ -692,6 +723,58 @@ command -v xdg-open >/dev/null 2>&1 || { echo 'xdg-open is not installed' >&2; e
 xdg-open "$U"
 </script>
 
+<!-- Searching inside every chat on disk: grep finds the files, awk cuts a short piece around each hit. -->
+<script type="text/plain" id="sh-search">
+IFS= read -r Q
+[ -n "$Q" ] || exit 0
+if command -v perl >/dev/null 2>&1; then
+  # Perl scans gigabytes in seconds where grep -i takes a minute; six at a time.
+  tr '\n' '\0' | LC_ALL=C xargs -0 -P 6 -n 12 perl -e '
+    my $q = shift @ARGV; my $re = qr/\Q$q\E/i;
+    for my $f (@ARGV) {
+      open(my $fh, "<", $f) or next;
+      my (@t, @o);
+      while (my $l = <$fh>) {
+        next unless $l =~ $re;
+        my $i = $-[0];
+        my $tool = ($l =~ /"tool_result"|"tool_use"|"function_call"/) ? 1 : 0;
+        next if $tool && @o >= 2;
+        next if !$tool && @t >= 3;
+        my $s = $i - 160; $s = 0 if $s < 0;
+        my $ts = ($l =~ /"timestamp":"([^"]*)"/) ? $1 : "";
+        my $row = "S\t$ts\t" . ($tool ? "x" : "t") . "\t" . substr($l, $s, 320 + length($q));
+        $row =~ s/[\r\n]+//g;
+        if ($tool) { push @o, $row } else { push @t, $row }
+        last if @t >= 3;
+      }
+      close $fh;
+      print join("\n", "\@\@F $f", @t, @o) . "\n" if @t || @o;
+    }' "$Q"
+  exit 0
+fi
+n=0
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  grep -q -i -F -- "$Q" "$f" 2>/dev/null || continue
+  printf '@@F %s\n' "$f"
+  grep -i -F -- "$Q" "$f" 2>/dev/null | awk -v q="$Q" '
+    BEGIN { lq = tolower(q); t = 0; o = 0 }
+    {
+      i = index(tolower($0), lq); if (i == 0) next
+      tool = (index($0, "\"tool_result\"") || index($0, "\"tool_use\"") || index($0, "\"function_call\"")) ? 1 : 0
+      if (tool && o >= 2) next
+      if (!tool && t >= 3) next
+      s = i - 160; if (s < 1) s = 1
+      ts = ""; if (match($0, /"timestamp":"[^"]*"/)) ts = substr($0, RSTART + 13, RLENGTH - 14)
+      row = "S\t" ts "\t" (tool ? "x" : "t") "\t" substr($0, s, 320 + length(q))
+      if (tool) { o++; ox[o] = row } else { t++; tx[t] = row }
+      if (t >= 3) exit
+    }
+    END { for (k = 1; k <= t; k++) print tx[k]; for (k = 1; k <= o; k++) print ox[k] }'
+  n=$((n + 1)); [ $n -ge 80 ] && break
+done
+</script>
+
 <script type="text/plain" id="sh-claude-new">
 [ -d "$F" ] || { echo '@@NOFOLDER'; exit 0; }
 open "$Q"
@@ -898,6 +981,31 @@ foreach ($f in $LINES) { try {
   W '@@PATCH'; foreach ($k in $pc.Keys) { W ([string]$pc[$k] + "`t" + $k) }
 } catch {} }
 </script>
+<script type="text/plain" id="ps-search">
+$Q = ''; if ($LINES.Count) { $Q = $LINES[0] }
+$n = 0
+foreach ($f in @($LINES | Select-Object -Skip 1)) { try {
+  if (-not $Q -or -not [System.IO.File]::Exists($f)) { continue }
+  $tx = New-Object 'System.Collections.Generic.List[string]'; $ox = New-Object 'System.Collections.Generic.List[string]'
+  $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); $sr = New-Object System.IO.StreamReader($fs, $U8)
+  try {
+    while ($null -ne ($l = $sr.ReadLine())) {
+      $i = $l.IndexOf($Q, [System.StringComparison]::OrdinalIgnoreCase); if ($i -lt 0) { continue }
+      $tool = ($l.Contains('"tool_result"') -or $l.Contains('"tool_use"') -or $l.Contains('"function_call"'))
+      if ($tool -and $ox.Count -ge 2) { continue }
+      if ((-not $tool) -and $tx.Count -ge 3) { continue }
+      $s = [Math]::Max(0, $i - 159); $len = [Math]::Min($l.Length - $s, 320 + $Q.Length)
+      $ts = ''; $m = [regex]::Match($l, '"timestamp":"([^"]*)"'); if ($m.Success) { $ts = $m.Groups[1].Value }
+      $k = 't'; if ($tool) { $k = 'x' }
+      $row = "S`t" + $ts + "`t" + $k + "`t" + $l.Substring($s, $len)
+      if ($tool) { $ox.Add($row) } else { $tx.Add($row) }
+      if ($tx.Count -ge 3) { break }
+    }
+  } finally { $sr.Close() }
+  if ($tx.Count -or $ox.Count) { W ('@@F ' + $f); foreach ($x in $tx) { W $x }; foreach ($x in $ox) { W $x }; $n++ }
+  if ($n -ge 80) { break }
+} catch {} }
+</script>
 <script type="text/plain" id="ps-open">
 $mode = ''; if ($LINES.Count) { $mode = $LINES[0] }
 function Go([string]$u) { try { Start-Process -FilePath $u -ErrorAction Stop; return $true } catch { W ('@@FAIL ' + $_.Exception.Message); return $false } }
@@ -917,7 +1025,7 @@ if ($mode -eq 'claude') {
 /* Everything that reads the computer. No DOM in here. */
 var Core = (function () {
   var D = null, HOME = '', BASE = '', SH = {}, IS_WIN = false, IS_LINUX = false;
-  var recs = [], memories = [], roots = {}, infoByKey = {}, infoAt = 0, scanFiles = {}, scanMems = [];
+  var recs = [], memories = [], roots = {}, infoByKey = {}, infoAt = 0, scanFiles = {}, scanMems = [], scanGone = {};
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var shq = function (s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; };
   var enc = function (p) { return p.replace(/[^a-zA-Z0-9]/g, '-'); };
@@ -1395,11 +1503,19 @@ var Core = (function () {
       var rec = fresh[f.path] || (old && old.size === f.size ? old.rec : null);
       if (rec) files[f.path] = { size: f.size, rec: rec, deep: old && old.deepSize === f.size ? old.deep : null, deepSize: old && old.deepSize === f.size ? f.size : 0 };
     });
-    scanFiles = files; scanMems = listed.mems;
+    /* Claude Code deletes old transcripts (after 30 days unless set otherwise). What this app
+       read from one stays in its archive, so work from months ago is not forgotten; a file
+       that comes back leaves the archive. */
+    var gone = cache.gone && typeof cache.gone === 'object' ? cache.gone : {}, goneAt = Date.now();
+    if (!listed.none) Object.keys(cache.files).forEach(function (p) {
+      var o = cache.files[p]; if (!files[p] && o && o.rec && o.rec.lastAt > 0) gone[p] = { rec: o.rec, deep: o.deep || null, at: goneAt };
+    });
+    Object.keys(gone).forEach(function (p) { if (files[p] || !gone[p] || !gone[p].rec) delete gone[p]; });
+    scanFiles = files; scanMems = listed.mems; scanGone = gone;
     recs = Object.keys(files).map(function (p) {
       var e = files[p];
       return e.deep && e.deep.length ? Object.assign({}, e.rec, { edits: mergeTally(e.rec.edits, e.deep) }) : e.rec;
-    }).filter(function (r) { return r.lastAt > 0; });
+    }).concat(goneRecs()).filter(function (r) { return r.lastAt > 0; });
     memories = listed.mems;
     /* The mod keeps a deeper record of which files each transcript changed; use it too. */
     var touched = (await readJSON(BASE + '/mod-touched.json', null)) || {};
@@ -1419,7 +1535,7 @@ var Core = (function () {
       r.cdirs.forEach(function (c) { add(c[0]); });
     });
     await resolveDirs(Object.keys(want), opts.force);
-    cache = { v: 3, files: files, roots: roots };
+    cache = { v: 3, files: files, roots: roots, gone: gone };
     try { await writeFile('app-cache.json', JSON.stringify(cache)); } catch (e) { console.warn('cache not saved', e); }
 
     var keys = keysOf(build({ projects: {}, pinned: [] }));
@@ -1459,14 +1575,20 @@ var Core = (function () {
       var m = touched[p];
       if (m && typeof m === 'object') r = Object.assign({}, r, { edits: mergeTally(r.edits, m.edits), cdirs: mergeTally(r.cdirs, m.cmds) });
       return r;
-    }).filter(function (r) { return r.lastAt > 0; });
+    }).concat(goneRecs()).filter(function (r) { return r.lastAt > 0; });
     var want = {};
     recs.forEach(function (r) { r.edits.forEach(function (e) { var d = stripWt(norm(dirOf(e[0]))); if (!excluded(d) && !roots[d]) want[d] = 1; }); });
     await resolveDirs(Object.keys(want), false);
-    try { await writeFile('app-cache.json', JSON.stringify({ v: 3, files: files, roots: roots })); } catch (e) { console.warn('cache not saved', e); }
+    try { await writeFile('app-cache.json', JSON.stringify({ v: 3, files: files, roots: roots, gone: scanGone })); } catch (e) { console.warn('cache not saved', e); }
     var missing = keysOf(build({ projects: {}, pinned: [] })).filter(function (key) { return !infoByKey[key]; });
     if (missing.length) { var more = await projectInfo(missing); Object.keys(more).forEach(function (key) { infoByKey[key] = more[key]; }); }
     return todo.length;
+  }
+  function goneRecs() {
+    return Object.keys(scanGone).map(function (p) {
+      var e = scanGone[p], r = Object.assign({}, e.rec, { gone: true });
+      return e.deep && e.deep.length ? Object.assign(r, { edits: mergeTally(r.edits, e.deep) }) : r;
+    });
   }
   function mergeTally(a, b) {
     var m = {};
@@ -1837,6 +1959,30 @@ var Core = (function () {
     if ('NONE' in sec || !('ASKS' in sec)) return null;
     return { asks: jsonRows(sec.ASKS) || [], replies: jsonRows(sec.REPLIES) || [] };
   }
+  /* Searching inside every chat still on disk (Claude Code transcripts, newest first, and the
+     Codex log files given): up to three pieces of what was said and two of tool output per
+     chat, at most 80 chats. Only reads; nothing is kept. */
+  async function deepSearch(q, extra) {
+    q = String(q || '').replace(/[\r\n\t]+/g, ' ').trim();
+    if (q.length < 2) return [];
+    var paths = Object.keys(scanFiles).sort(function (a, b) { return (scanFiles[b].rec.lastAt || 0) - (scanFiles[a].rec.lastAt || 0); });
+    (extra || []).forEach(function (p) { if (p && paths.indexOf(p) < 0) paths.push(p); });
+    var input = q + '\n' + paths.join('\n') + '\n';
+    var r = IS_WIN ? await ps('search', input, 240000) : await run(SH.search, input, 240000);
+    var out = [], cur = null;
+    (r.stdout || '').split('\n').forEach(function (l) {
+      if (l.indexOf('@@F ') === 0) {
+        var p = l.slice(4), e = scanFiles[p];
+        cur = { file: p, id: e ? e.rec.id : String((ROLLOUT_ID.exec(p) || [])[1] || ''), hits: [] }; out.push(cur); return;
+      }
+      if (!cur || l.indexOf('S\t') !== 0) return;
+      var f = l.split('\t');
+      cur.hits.push({ at: Date.parse(f[1]) || 0, tool: f[2] === 'x', raw: f.slice(3).join('\t') });
+    });
+    /* Several readers run at once, so the chats come back in any order: newest first, 80 at most. */
+    var when = function (x) { var e = scanFiles[x.file]; return e ? e.rec.lastAt || 0 : 0; };
+    return out.filter(function (x) { return x.hits.length; }).sort(function (a, b) { return when(b) - when(a); }).slice(0, 80);
+  }
   /* claude://code/new?folder=…&q=… is the Claude app's own link for a new Claude Code session
      in a folder with a prompt typed in (it keeps at most 14336 characters of the prompt). */
   async function openClaudeCode(folder, prompt) {
@@ -1906,7 +2052,7 @@ var Core = (function () {
       return HOME;
     },
     sh: function (script) { return IS_WIN || IS_LINUX ? Promise.resolve({ stdout: '', stderr: '', code: 0 }) : run(script, null, 20000); },
-    isWin: function () { return IS_WIN; }, isLinux: function () { return IS_LINUX; }, keyOf: keyOf,
+    isWin: function () { return IS_WIN; }, isLinux: function () { return IS_LINUX; }, keyOf: keyOf, deepSearch: deepSearch,
     scan: scan, build: build, deepScan: deepScan, gitDetail: gitDetail, readNotes: readNotes, changeNotes: changeNotes, entry: entry,
     readRel: readRel, changeRel: changeRel, relBlank: relBlank,
     readStore: readStore, changeStore: changeStore, storeBlank: storeBlank, weekCommits: weekCommits,
@@ -2044,6 +2190,21 @@ const TR = {
   menuView: 'Görünüm', menuRefresh: 'Yenile', menuSearch: 'Proje ara', menuNote: 'Not yaz', menuMap: 'Bağlantı Haritası',
   navLabel: 'Görünümler',
   codexTitle: 'Codex',
+  homeTitle: 'Öne çıkanlar', homeIntro: "Bütün projelerinde şu an en çok dikkat isteyen işler. Claude Code oturumlarından, Codex sohbetlerinden ve git'ten kendiliğinden çıkarıldı.",
+  homeEmpty: 'Şu an öne çıkan bir iş yok: yarım kalan adım, commit edilmemiş değişiklik ya da yarıda kalan Codex işi görünmüyor.',
+  searchPastPh: 'Geçmişte ara: istekler, özetler, cevaplar…', searchDeep: 'Sohbetlerin içinde ara',
+  searchDeepTip: 'Diskteki bütün Claude Code ve Codex sohbetlerinin tamamında arar; birkaç saniye sürebilir. Token harcamaz.',
+  searchQuick: 'Özetlerde', searchDeepTitle: 'Sohbetlerin içinde', searchNone: '“{q}” özetlerde geçmiyor.',
+  searchDeepHint: "Konuşmaların tamamında aramak için Enter'a bas ya da “Sohbetlerin içinde ara”ya tıkla.",
+  searchDeepRunning: 'Sohbetlerin içinde aranıyor…', searchDeepNone: 'Sohbetlerin içinde de bulunamadı.', searchDeepFailed: 'Sohbetlerin içinde aranamadı: {msg}',
+  searchToolChip: 'araç çıktısı', searchGoneChip: 'kayıttan', menuSearchPast: 'Geçmişte ara',
+  hlStep: 'Yarım kaldı', hlStepMany: '{n} oturumdur açık · ilk kez {ago}', hlStepOne: 'Son oturumda yarım kaldı · {ago}',
+  hlGit: "Git'e girmedi", hlGitLine: { one: '{n} dosya commit edilmedi', other: '{n} dosya commit edilmedi' }, hlGitSome: 'Commit edilmemiş değişiklikler var', hlGitWhy: "Son çalışma {ago}; bu iş henüz git'te değil.",
+  hlCodex: "Codex'te yarıda kaldı", hlCodexOpen: 'Codex cevabında yarım iş bıraktı',
+  hlOpenProj: 'Projeyi aç', hlContClaude: "Claude'da devam et", hlCommit: "Claude'a commit hazırlat", hlHide: 'Gizle', hlHidden: 'Öne çıkanlardan gizlendi.',
+  hlCommitPrompt: "Bu projede commit edilmemiş değişiklikler var. Önce git status ve git diff ile bak, değişiklikleri anlamlı commit'lere ayır ve her biri için kısa bir commit mesajı öner. Ben onaylamadan commit atma.",
+  hlOpened: "Claude Code'da yeni oturum açıldı; mesaj kutusunda hazır, göndermek sende.", hlNoFolder: 'Proje klasörü bulunamadı; mesaj panoya kopyalandı.', hlOpenFailed: 'Claude açılamadı; mesaj panoya kopyalandı.',
+  hlPasteWin: 'Mesaj uzun olduğu için panoya kopyalandı: Claude açılınca yapıştır.',
   codexChats: { one: '{n} sohbet', other: '{n} sohbet' }, codexOngoingN: { one: '{n} devam eden', other: '{n} devam eden' },
   codexIntro: "Codex'teki sohbetlerin: en son ne yaptığın, yarım kalanlar ve değişen dosyalar. Yalnızca okur, Codex'te hiçbir şeyi değiştirmez.",
   codexOpenApp: "Codex'i aç", codexContinue: "Codex'te devam et", codexLeftOff: "Codex'te kaldığın yer",
@@ -2253,6 +2414,21 @@ const EN = {
   menuView: 'View', menuRefresh: 'Refresh', menuSearch: 'Search projects', menuNote: 'Write a note', menuMap: 'Link Map',
   navLabel: 'Views',
   codexTitle: 'Codex',
+  homeTitle: 'Highlights', homeIntro: 'What needs you most right now across all your projects, picked out of your Claude Code sessions, Codex chats and git on its own.',
+  homeEmpty: 'Nothing stands out right now: no unfinished steps, uncommitted changes or Codex work cut short.',
+  searchPastPh: 'Search the past: requests, recaps, replies…', searchDeep: 'Search inside the chats',
+  searchDeepTip: 'Searches the full text of every Claude Code and Codex chat on disk; can take a few seconds. Uses no tokens.',
+  searchQuick: 'In the summaries', searchDeepTitle: 'Inside the chats', searchNone: '“{q}” is not in the summaries.',
+  searchDeepHint: 'Press Enter or “Search inside the chats” to search the whole conversations.',
+  searchDeepRunning: 'Searching inside the chats…', searchDeepNone: 'Not inside the chats either.', searchDeepFailed: 'Could not search inside the chats: {msg}',
+  searchToolChip: 'tool output', searchGoneChip: 'saved', menuSearchPast: 'Search the past',
+  hlStep: 'Unfinished', hlStepMany: 'Open for {n} sessions · first {ago}', hlStepOne: 'Left open in the last session · {ago}',
+  hlGit: 'Not in git', hlGitLine: { one: '{n} uncommitted file', other: '{n} uncommitted files' }, hlGitSome: 'Uncommitted changes', hlGitWhy: 'Last session {ago}; this work is not in git yet.',
+  hlCodex: 'Cut short in Codex', hlCodexOpen: 'Codex left work open in its reply',
+  hlOpenProj: 'Open project', hlContClaude: 'Continue in Claude', hlCommit: 'Have Claude prepare commits', hlHide: 'Hide', hlHidden: 'Hidden from Highlights.',
+  hlCommitPrompt: 'This project has uncommitted changes. First look at them with git status and git diff, split them into sensible commits and suggest a short commit message for each. Do not commit until I say so.',
+  hlOpened: 'A new Claude Code session opened with the message typed in; sending it is up to you.', hlNoFolder: 'The project folder was not found; the message was copied.', hlOpenFailed: 'Claude did not open; the message was copied.',
+  hlPasteWin: 'The message is long, so it was copied: paste it when Claude opens.',
   codexChats: { one: '{n} chat', other: '{n} chats' }, codexOngoingN: { one: '{n} in progress', other: '{n} in progress' },
   codexIntro: 'Your Codex chats: what you did last, what was left open and which files changed. Read only; changes nothing in Codex.',
   codexOpenApp: 'Open Codex', codexContinue: 'Continue in Codex', codexLeftOff: 'Where you left off in Codex',
@@ -2359,7 +2535,7 @@ const S = {
   git: new Map(), brief: new Map(), open: new Set(), showAll: new Set(),
   scanning: false, lastRefresh: 0,
   rel: { version: 1, tags: [], records: {}, links: [], dismissed: [] }, relError: '',
-  view: 'project', mapFilter: { mode: 'all', tags: [] }, confirmTag: null,
+  view: 'home', hq: '', deep: null, hlGit: null, hlGitAt: 0, mapFilter: { mode: 'all', tags: [] }, confirmTag: null,
   data: { version: 1, steps: {}, recipes: {}, stories: {} }, dataError: '',
   settings: { lang: '', tray: true, shortcut: true },
   inboxMode: 'recent', weekOffset: 0, weekCommits: new Map(), work: new Map(), showHiddenRecipes: false,
@@ -2440,7 +2616,7 @@ function winText(s) {
     .replace(/Menü çubuğunda/g, 'Sistem tepsisinde').replace(/menü çubuğunda/g, 'sistem tepsisinde').replace(/menu bar/g, 'system tray');
 }
 const kb = s => (S.win ? winText(s) : s);
-const I18N_V = 7;
+const I18N_V = 8;
 async function translate(base) {
   if (S.translating) return;
   const sample = window.claude ? await window.claude.use('sample').catch(() => null) : null;
@@ -2775,7 +2951,7 @@ async function start() {
         codex: $('#sh-codex').textContent, codexGit: $('#sh-codex-git').textContent, codexOpen: $('#sh-codex-open').textContent,
         codexThread: $('#sh-codex-thread').textContent, claudeNew: $('#sh-claude-new').textContent,
         codexRollout: $('#sh-codex-rollout').textContent, watch: $('#sh-watch').textContent,
-        claudeNewLinux: $('#sh-claude-new-linux').textContent, openLinux: $('#sh-open-linux').textContent,
+        claudeNewLinux: $('#sh-claude-new-linux').textContent, openLinux: $('#sh-open-linux').textContent, search: $('#sh-search').textContent,
         ps: Object.fromEntries([...document.querySelectorAll('script[type="text/plain"][id^="ps-"]')].map(el => [el.id.slice(3), el.textContent]))
       });
       S.ready = true;
@@ -3026,6 +3202,7 @@ function renderShell() {
       <div class="side-top drag"></div>
       <nav class="nav" id="nav" aria-label="${esc(t('navLabel'))}">
         <button class="cxbtn" data-view="codex" aria-pressed="false" hidden><span class="cx-ico" aria-hidden="true">${ICON.codex}</span><span class="cx-txt"><b class="nl"></b><span class="sub"></span></span><span class="badge" hidden></span></button>
+        <button class="navbtn" data-view="home" aria-pressed="false">${ICON.spark}<span class="nl"></span><kbd>${kb('⌘0')}</kbd></button>
         <button class="navbtn" data-view="inbox" aria-pressed="false">${ICON.check}<span class="nl"></span><span class="badge" hidden></span></button>
         <button class="navbtn" data-view="week" aria-pressed="false">${ICON.calendar}<span class="nl"></span></button>
         <button class="navbtn" data-view="recipes" aria-pressed="false">${ICON.book}<span class="nl"></span><span class="badge" hidden></span></button>
@@ -3060,7 +3237,7 @@ function renderShell() {
 function renderToolbar() {
   const tb = $('#toolbar'); if (!tb) return;
   const p = S.view === 'project' ? cur() : null;
-  const viewTitle = { inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), codex: t('codexTitle') }[S.view];
+  const viewTitle = { home: t('homeTitle'), inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), codex: t('codexTitle') }[S.view];
   const mapStat = S.view === 'map' ? `<b>${esc(t('mapTitle'))}</b><span>${esc(tp('recordsN', recIndex().size))} · ${esc(tp('linkedN', S.rel.links.length))} · ${esc(tp('tagsN', S.rel.tags.length))}</span>` : viewTitle ? `<b>${esc(viewTitle)}</b>` : '';
   tb.innerHTML = `<div class="ttl">${p ? `<b>${esc(p.name)}</b><span title="${esc(p.key)}">${esc(tildify(p.key))}</span>` : mapStat}</div>
     ${p ? `<button class="tbtn" id="pinbtn" aria-pressed="${p.pinned}" title="${esc(p.pinned ? t('unpin') : t('pin'))}" aria-label="${esc(p.pinned ? t('unpin') : t('pin'))}">${ICON.star}</button>` : ''}
@@ -3761,12 +3938,13 @@ function renderView() {
   else if (v === 'week') renderWeek();
   else if (v === 'recipes') renderRecipes();
   else if (v === 'codex') renderCodex();
+  else if (v === 'home') renderHome();
   else renderDetail();
 }
 function toggleMap() { if (!$('.app')) return; S.view = S.view === 'map' ? 'project' : 'map'; showView(); }
 function renderNav() {
   const nav = $('#nav'); if (!nav) return;
-  const labels = { inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), map: t('mapTitle'), codex: t('codexTitle') };
+  const labels = { home: t('homeTitle'), inbox: t('inboxTitle'), week: t('weekTitle'), recipes: t('recipesTitle'), map: t('mapTitle'), codex: t('codexTitle') };
   const badges = { inbox: inboxOpenCount(), recipes: recipeGroups().filter(g => !(S.data.recipes[g.gid] && (S.data.recipes[g.gid].hidden || S.data.recipes[g.gid].text))).length };
   nav.querySelectorAll('[data-view]').forEach(b => {
     const v = b.dataset.view;
@@ -4105,7 +4283,233 @@ async function dataChange(fn) {
   catch (e) { toast(t('saveFailed', { msg: e.message || e })); return false; }
 }
 const stepKey = (sid, text) => sid + '|' + hashStr(String(text)).toString(36);
-const VIEWS = ['inbox', 'week', 'recipes', 'map', 'codex'];
+const VIEWS = ['home', 'inbox', 'week', 'recipes', 'map', 'codex'];
+/* ====================== highlights and searching the past ======================
+   The opening page. Highlights: the few things that need the person most right now, picked
+   by rules from what the app already reads (unfinished steps, work not in git, Codex work
+   cut short), each with a suggestion and one click. Search: every session ever seen, its
+   title, request, recap, reply and open steps (the archive and the mod's saved cards
+   included), and, on Enter, the full text of every chat still on disk. No tokens. */
+const fold = s => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+function searchIndex() {
+  if (S._si && S._siM === S.model && S._siC === S.codex) return S._si;
+  const list = [], byId = new Map();
+  for (const p of S.model.list) {
+    const hid = new Set(p.hidden.map(c => c.id));
+    for (const c of p.sessions) {
+      if (hid.has(c.id) || byId.has(c.id)) continue;
+      const title = titleOf(c), steps = (c.openSteps || []).map(x => x.text).join(' · ');
+      const parts = [title, c.lastPrompt, c.recap, c.lastReply, steps];
+      const e = { kind: 'c', id: c.id, p, c, at: c.lastAt, title, parts, hay: fold(parts.concat([p.name, c.branch]).filter(Boolean).join('\n')), ft: fold(title) };
+      list.push(e); byId.set(c.id, e);
+    }
+  }
+  for (const th of (S.codex && S.codex.state === 'ok' ? S.codex.threads : [])) {
+    if (!th.continued || byId.has(th.id)) continue;
+    const title = cxName(th), parts = [title, th.ask, th.reply, (th.files || []).map(f => f.path).join(' ')];
+    const e = { kind: 'x', id: th.id, th, at: th.updated, title, parts, hay: fold(parts.concat([th.cwd, th.branch]).filter(Boolean).join('\n')), ft: fold(title) };
+    list.push(e); byId.set(th.id, e);
+  }
+  S._si = { list, byId }; S._siM = S.model; S._siC = S.codex;
+  return S._si;
+}
+const qWords = q => fold(q).split(/\s+/).filter(w => w.length >= 2);
+function quickSearch(q) {
+  const words = qWords(q), now = Date.now(), out = [];
+  if (!words.length) return { words, list: out };
+  for (const e of searchIndex().list) {
+    if (!words.every(w => e.hay.includes(w))) continue;
+    let sc = Math.exp(-(now - e.at) / (90 * 864e5));
+    for (const w of words) if (e.ft.includes(w)) sc += 2;
+    out.push({ e, sc });
+  }
+  out.sort((a, b) => b.sc - a.sc || b.e.at - a.e.at);
+  return { words, list: out.slice(0, 50).map(x => x.e) };
+}
+/* A piece of text around the first hit, with every hit marked; matching ignores case and accents. */
+function markSnip(text, words, width) {
+  const chars = [...String(text || '').replace(/\s+/g, ' ').trim()];
+  let fs = ''; const map = [];
+  chars.forEach((ch, i) => { const x = fold(ch); for (let j = 0; j < x.length; j++) { fs += x[j]; map.push(i); } });
+  const ranges = [];
+  for (const w of words) { let k = fs.indexOf(w); while (k >= 0 && ranges.length < 40) { ranges.push([map[k], map[k + w.length - 1] + 1]); k = fs.indexOf(w, k + w.length); } }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const first = ranges.length ? ranges[0][0] : 0;
+  const start = chars.length <= width ? 0 : Math.max(0, Math.min(first - Math.floor(width / 3), chars.length - width)), end = Math.min(chars.length, start + width);
+  let html = start > 0 ? '…' : '', i = start;
+  for (const [a, b] of ranges) {
+    if (b <= i || a >= end) continue;
+    const a2 = Math.max(a, i), b2 = Math.min(b, end);
+    html += esc(chars.slice(i, a2).join('')) + '<mark>' + esc(chars.slice(a2, b2).join('')) + '</mark>'; i = b2;
+  }
+  return html + esc(chars.slice(i, end).join('')) + (end < chars.length ? '…' : '');
+}
+/* The JSON string a deep-search hit sits in, decoded: what was said, not the record around it. */
+function deepText(raw, q) {
+  const s = String(raw || '').replace(/\uFFFD/g, ''), at = s.toLowerCase().indexOf(String(q).toLowerCase());
+  if (at < 0) return s;
+  const open = i => { let n = 0; for (let j = i - 1; j >= 0 && s[j] === '\\'; j--) n++; return n % 2 === 0; };
+  let a = at - 1; while (a >= 0 && !(s[a] === '"' && open(a))) a--;
+  let b = at + q.length; while (b < s.length && !(s[b] === '"' && open(b))) b++;
+  let body = s.slice(a + 1, b);
+  for (let k = 0; k < 6; k++) { try { return JSON.parse('"' + body + '"'); } catch { body = body.replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, '').slice(k ? 1 : 0); } }
+  return body.replace(/\\n|\\t/g, ' ').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+}
+function hlRecency(at) { return Math.exp(-(Date.now() - (at || 0)) / (6 * 864e5)); }
+function highlights() {
+  const hidden = (S.data && S.data.hl) || {}, items = [], inbox = inboxItems().filter(x => !x.state);
+  /* Unfinished: the newest open step in each project, weighed by how many sessions it has stayed open. */
+  const newest = new Map();
+  for (const it of inbox) { const c = newest.get(it.p.key); if (!c || it.at > c.at || (it.at === c.at && it.active && !c.active)) newest.set(it.p.key, it); }
+  for (const it of newest.values()) {
+    const same = inbox.filter(x => x.p.key === it.p.key && x.text === it.text);
+    items.push({ k: 'step:' + it.k, kind: 'step', p: it.p, it, n: same.length, since: Math.min(...same.map(x => x.at)),
+      score: 3 * hlRecency(it.at) * (1 + 0.4 * (same.length - 1)) * (it.active ? 1.2 : 1) });
+  }
+  /* Not in git: projects with uncommitted changes, more files and fresher work first. */
+  for (const p of S.model.list) {
+    if (!p.dirty) continue;
+    const g = S.hlGit && S.hlGit[p.key], n = g ? g.dirty : 0;
+    if (g && !n) continue;
+    items.push({ k: 'git:' + p.key + ':' + n, kind: 'git', p, n, at: p.lastAt, score: 2.5 * hlRecency(p.lastAt) * (1 + Math.min(n, 40) / 20) });
+  }
+  /* Codex: chats cut short, or whose last reply left work open, in the last three weeks. */
+  for (const th of (S.codex && S.codex.state === 'ok' ? S.codex.threads : [])) {
+    if (!cxOngoing(th) || Date.now() - (th.updated || 0) > 21 * 864e5) continue;
+    const st = cxStatus(th);
+    if (st === 'running') continue;
+    items.push({ k: 'cx:' + th.id + ':' + (th.turnAt || th.updated || 0), kind: 'codex', th, st, at: th.updated, score: (st ? 2.8 : 2) * hlRecency(th.updated) });
+  }
+  const per = new Map();
+  return items.filter(x => !hidden[x.k]).sort((a, b) => b.score - a.score).filter(x => {
+    const key = x.p ? x.p.key : 'cx:' + (x.th.cwd || '');
+    const n = (per.get(key) || 0) + 1; per.set(key, n); return n <= 2;
+  }).slice(0, 6);
+}
+let hlGitRunning = false;
+async function hlGitFetch() {
+  if (hlGitRunning || Date.now() - (S.hlGitAt || 0) < 60000 || !S.ready) return;
+  const keys = S.model.list.filter(p => p.dirty).sort((a, b) => b.lastAt - a.lastAt).slice(0, 15).map(p => p.key);
+  hlGitRunning = true;
+  try { S.hlGit = keys.length ? await Core.codexGit(keys) : {}; S.hlGitAt = Date.now(); }
+  catch (e) { diag('öne çıkanlar git: ' + (e && e.message || e)); S.hlGitAt = Date.now(); }
+  finally { hlGitRunning = false; }
+  if (S.view === 'home' && !(S.hq || '').trim() && $('#hbody') && !userBusy()) renderHomeBody();
+}
+function hlCard(h) {
+  const btn = (act, label, attrs, cls = 'ghost', icon = '') => `<button class="btn small ${cls}" data-act="${act}" ${attrs}>${icon}<span>${esc(label)}</span></button>`;
+  const hide = `<button class="hl-x" data-act="hlhide" data-hk="${esc(h.k)}" title="${esc(t('hlHide'))}" aria-label="${esc(t('hlHide'))}">${ICON.x}</button>`;
+  let kind, proj, main, why, acts;
+  if (h.kind === 'step') {
+    const it = h.it;
+    kind = `${ICON.check}<span>${esc(t('hlStep'))}</span>`; proj = it.p.name; main = it.text;
+    why = (h.n > 1 ? t('hlStepMany', { n: num(h.n), ago: ago(h.since) }) : t('hlStepOne', { ago: ago(it.at) })) + ' · ' + clip(titleOf(it.c), 60);
+    acts = btn('hlcont', t('hlContClaude'), `data-k="${esc(it.k)}"`, 'primary', ICON.play) + btn('stepdone', t('stepDone'), `data-k="${esc(it.k)}"`, 'ghost', ICON.check) + btn('openproj', t('hlOpenProj'), `data-key="${esc(it.p.key)}"`);
+  } else if (h.kind === 'git') {
+    kind = `${ICON.branch}<span>${esc(t('hlGit'))}</span>`; proj = h.p.name; main = h.n ? tp('hlGitLine', h.n) : t('hlGitSome');
+    why = t('hlGitWhy', { ago: ago(h.at) });
+    acts = btn('hlcommit', t('hlCommit'), `data-key="${esc(h.p.key)}"`, 'primary', ICON.spark) + btn('openproj', t('hlOpenProj'), `data-key="${esc(h.p.key)}"`);
+  } else {
+    const th = h.th;
+    kind = `${ICON.codex}<span>${esc(h.st ? t('hlCodex') : t('hlCodexOpen'))}</span>`; proj = th.cwd ? Core.baseName(th.cwd) : 'Codex'; main = cxName(th);
+    why = (th.cwd ? tildify(th.cwd) + ' · ' : '') + ago(th.updated);
+    acts = btn('cxhandoff', t('codexHandoff'), `data-id="${esc(th.id)}"`, 'primary', ICON.spark) + btn('cxopen', t('codexContinue'), `data-id="${esc(th.id)}"`);
+  }
+  return `<article class="hl-card hl-${h.kind}"><div class="hl-top"><span class="hl-kind">${kind}</span><span class="hl-proj">${esc(proj)}</span>${hide}</div>
+    <h3 class="hl-main">${esc(clip(main, 220))}</h3><p class="hl-why">${esc(why)}</p><div class="hl-acts">${acts}</div></article>`;
+}
+function quickRow(e, words) {
+  const part = e.parts.slice(1).find(x => x && words.some(w => fold(x).includes(w))) || e.parts.slice(1).find(Boolean) || '';
+  const where = e.kind === 'x' ? (e.th.cwd ? Core.baseName(e.th.cwd) : 'Codex') : e.p.name;
+  return `<li><button class="sr-row" data-act="srch" data-kind="${e.kind}" data-id="${esc(e.id)}">
+    <span class="sr-top">${e.kind === 'x' ? '<span class="src-chip sr-chip">Codex</span>' : ''}${e.c && e.c.source === 'memory' ? `<span class="src-chip sr-chip">${esc(t('searchGoneChip'))}</span>` : ''}<b>${esc(where)}</b><span class="faint">${esc(ago(e.at))}</span></span>
+    <span class="sr-title">${markSnip(e.title, words, 110)}</span>${part ? `<span class="sr-snip">${markSnip(part, words, 240)}</span>` : ''}</button></li>`;
+}
+function deepHtml(words) {
+  const d = S.deep, q = (S.hq || '').trim();
+  if (!d || d.q !== q) return `<p class="hint">${esc(t('searchDeepHint'))}</p>`;
+  if (d.running) return `<div class="sr-wait"><div class="spinner"></div><span>${esc(t('searchDeepRunning'))}</span></div>`;
+  if (d.error) return `<div class="warnbox" role="alert">${ICON.warn}<span>${esc(t('searchDeepFailed', { msg: d.error }))}</span></div>`;
+  if (!d.results.length) return `<p class="hint">${esc(t('searchDeepNone'))}</p>`;
+  const idx = searchIndex().byId, mw = words.length ? words : qWords(q);
+  return `<ul class="sr-list">${d.results.map(r => {
+    const e = idx.get(r.id);
+    const where = e ? (e.kind === 'x' ? (e.th.cwd ? Core.baseName(e.th.cwd) : 'Codex') : e.p.name) : '';
+    const title = e ? e.title : r.id;
+    const hits = r.hits.map(h => `<li class="sr-hit">${h.tool ? `<span class="src-chip sr-chip">${esc(t('searchToolChip'))}</span>` : ''}${h.at ? `<span class="faint">${esc(ago(h.at))}</span> ` : ''}<span>${markSnip(deepText(h.raw, q), mw, 260)}</span></li>`).join('');
+    return `<li class="sr-deep"><button class="sr-row" data-act="srch" data-kind="${e ? e.kind : 'c'}" data-id="${esc(r.id)}">
+      <span class="sr-top">${e && e.kind === 'x' ? '<span class="src-chip sr-chip">Codex</span>' : ''}<b>${esc(where || '—')}</b><span class="faint">${esc(e ? ago(e.at) : '')}</span></span>
+      <span class="sr-title">${esc(clip(title, 110))}</span></button><ul class="sr-hits">${hits}</ul></li>`;
+  }).join('')}</ul>`;
+}
+function renderHome() {
+  const el = $('#pane'); if (!el) return;
+  /* While the page is up only its body is redrawn, so a half-typed search keeps its place;
+     the whole page is drawn again when the language changes. */
+  if (el.dataset.view === 'home' && el.dataset.lang === S.lang && $('#hq')) { renderHomeBody(); return; }
+  el.dataset.view = 'home'; el.dataset.lang = S.lang;
+  el.innerHTML = `<header class="pane-head"><h2>${esc(t('homeTitle'))}</h2><p class="hint">${esc(t('homeIntro'))}</p></header>
+    <div class="hsearch"><label class="hs-box">${ICON.search}<input id="hq" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('searchPastPh'))}" aria-label="${esc(t('menuSearchPast'))}"><kbd>${esc(kb('⌘F'))}</kbd></label>
+      <button class="btn small" id="hdeep" title="${esc(t('searchDeepTip'))}">${ICON.search}<span>${esc(t('searchDeep'))}</span></button></div>
+    <div id="hbody"></div>`;
+  const q = $('#hq'); q.value = S.hq || '';
+  let tm = 0;
+  q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { S.hq = q.value; renderHomeBody(); }, 120); };
+  q.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); S.hq = q.value; runDeep(); }
+    else if (e.key === 'Escape') { q.value = ''; S.hq = ''; renderHomeBody(); }
+  };
+  $('#hdeep').onclick = () => { S.hq = q.value; runDeep(); };
+  renderHomeBody();
+}
+function renderHomeBody() {
+  const b = $('#hbody'); if (!b) return;
+  const q = (S.hq || '').trim();
+  if (q.length < 2) { b.innerHTML = (() => { const list = highlights(); return list.length ? `<div class="hl-list">${list.map(hlCard).join('')}</div>` : `<div class="pane-empty">${ICON.check}<p>${esc(t('homeEmpty'))}</p></div>`; })(); hlGitFetch(); return; }
+  const { words, list } = quickSearch(q);
+  b.innerHTML = `<section class="sr-sec"><h3 class="sec-title">${esc(t('searchQuick'))} <span class="count">${num(list.length)}</span></h3>
+      ${list.length ? `<ul class="sr-list">${list.map(e => quickRow(e, words)).join('')}</ul>` : `<p class="hint">${esc(t('searchNone', { q }))}</p>`}</section>
+    <section class="sr-sec"><h3 class="sec-title">${esc(t('searchDeepTitle'))}</h3>${deepHtml(words)}</section>`;
+}
+async function runDeep() {
+  const q = (S.hq || '').trim(); if (q.length < 2) return;
+  if (S.deep && S.deep.q === q && !S.deep.error) return renderHomeBody();
+  S.deep = { q, running: true }; renderHomeBody();
+  try {
+    const extra = ((S.codex && S.codex.threads) || []).map(th => th.rp).filter(Boolean);
+    const results = await Core.deepSearch(q, extra);
+    if (!S.deep || S.deep.q !== q) return;
+    S.deep = { q, results };
+  } catch (e) { if (S.deep && S.deep.q === q) S.deep = { q, error: String(e && e.message || e) }; }
+  if (S.view === 'home') renderHomeBody();
+}
+function searchPast() {
+  openView('home');
+  setTimeout(() => { const q = $('#hq'); if (q) { q.focus(); q.select(); } }, 0);
+}
+function openSearchHit(kind, id) {
+  if (kind === 'x') { S.cxMode = 'all'; S.cxOpen.add(id); openView('codex'); return; }
+  openRecord(id);
+}
+/* A new Claude Code session in the folder, with the text typed in (and on the clipboard). */
+async function openInClaude(folder, text, b) {
+  if (b) b.disabled = true;
+  try {
+    try { await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error('clipboard timeout')), 1500))]); } catch (e) { diag('pano: ' + (e && e.message || e)); }
+    const long = Core.isWin() && encodeURIComponent(text).length > 1800;
+    let opened = false;
+    try { opened = await Core.openClaudeCode(folder, long ? '' : text); }
+    catch (e) { diag('claude açılamadı: ' + (e && e.message || e)); return toast(t('hlOpenFailed')); }
+    toast(!opened ? t('hlNoFolder') : long ? t('hlPasteWin') : t('hlOpened'));
+  } finally { if (b) b.disabled = false; }
+}
+async function hlHide(k) {
+  const ok = await dataChange(d => { if (!d.hl || typeof d.hl !== 'object') d.hl = {}; d.hl[k] = Date.now(); });
+  if (!ok) return;
+  renderHomeBody();
+  toast(t('hlHidden'), { action: t('undo'), fn: () => dataChange(d => { if (d.hl) delete d.hl[k]; }).then(ok2 => { if (ok2) renderHomeBody(); }) });
+}
+
 
 /* ====================== unfinished steps, every project ====================== */
 function inboxItems() {
@@ -4177,7 +4581,8 @@ async function setStep(k, state) {
     else delete d.steps[k];
   });
   if (!ok) return;
-  renderInbox(); renderNav(); updateTray();
+  if (S.view === 'home') renderHomeBody(); else renderInbox();
+  renderNav(); updateTray();
   if (state) toast(state === 'done' ? t('stepDoneToast') : t('stepDropToast'), { action: t('undo'), fn: () => setStep(k, null) });
 }
 async function stepContinue(k) {
@@ -4767,6 +5172,10 @@ function onFeatureClick(e) {
   const act = b.dataset.act;
   if (act.startsWith('cx')) return onCodexClick(b);
   if (act === 'openproj') select(b.dataset.key);
+  else if (act === 'hlcont') { const it = inboxItems().find(x => x.k === b.dataset.k); if (it) openInClaude(it.p.key, continueText(it.c, it.p, it.text), b); }
+  else if (act === 'hlcommit') openInClaude(b.dataset.key, t('hlCommitPrompt'), b);
+  else if (act === 'hlhide') hlHide(b.dataset.hk);
+  else if (act === 'srch') openSearchHit(b.dataset.kind, b.dataset.id);
   else if (act === 'stepdone') setStep(b.dataset.k, 'done');
   else if (act === 'stepdrop') setStep(b.dataset.k, 'dropped');
   else if (act === 'stepundo') setStep(b.dataset.k, null);
@@ -4799,6 +5208,8 @@ document.addEventListener('keydown', e => {
   else if (k === 'k') { e.preventDefault(); focusSearch(); }
   else if (k === 'n') { e.preventDefault(); if (S.view === 'map') { S.view = 'project'; showView(); } focusNote(); }
   else if (k === 'l') { e.preventDefault(); toggleMap(); }
+  else if (k === '0') { e.preventDefault(); openView(S.view === 'home' ? 'project' : 'home'); }
+  else if (k === 'f') { e.preventDefault(); searchPast(); }
   else if (k === 'p') { e.preventDefault(); quickSwitch(); }
   else if (k === '1' || k === '2' || k === '3' || k === '4') { e.preventDefault(); const v = { 1: 'inbox', 2: 'week', 3: 'recipes', 4: 'codex' }[k]; openView(S.view === v ? 'project' : v); }
 });
@@ -4807,6 +5218,8 @@ function menuItems() {
   return [
       { label: t('menuRefresh'), accelerator: 'CmdOrCtrl+R', click: () => refresh() },
       { label: t('menuSearch'), accelerator: 'CmdOrCtrl+K', click: () => focusSearch() },
+      { label: t('homeTitle'), accelerator: 'CmdOrCtrl+0', click: () => openView(S.view === 'home' ? 'project' : 'home') },
+      { label: t('menuSearchPast'), accelerator: 'CmdOrCtrl+F', click: () => searchPast() },
       { label: t('menuNote'), accelerator: 'CmdOrCtrl+N', click: () => { if (S.view === 'map') { S.view = 'project'; showView(); } focusNote(); } },
       { type: 'separator' },
       { label: t('inboxTitle'), accelerator: 'CmdOrCtrl+1', click: () => openView(S.view === 'inbox' ? 'project' : 'inbox') },

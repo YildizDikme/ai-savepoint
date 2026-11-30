@@ -92,11 +92,21 @@ AI Savepoint takes none of that. Everything it needs is already on your computer
 
 ## What you get
 
-It comes in two parts that share one memory: a **mod** inside Claude Code (the `where-i-left-off` plugin), and **Nerede Kaldım** (*Where I Left Off*), a Mac app in your Dock.
+It comes in two parts that share one memory: a **mod** inside Claude Code (the `where-i-left-off` plugin), and **Nerede Kaldım** (*Where I Left Off*), a desktop app.
+
+### ⭐ Highlights: what needs you right now
+The app opens on the few things that need you most across all your projects, picked out on its own: a step left unfinished (and for how many sessions), changes that never made it into git, a Codex chat cut short. Each comes with a suggestion and one click: **Continue in Claude** opens a new Claude Code session in that folder with the whole context typed in, **Have Claude prepare commits** asks Claude to split the changes into commits (and wait for your yes), **Hand off to Claude** moves a Codex chat over. Hide anything with ×. No tokens: it is all worked out from what is already on your computer.
+
+<img src="docs/images/highlights.png" alt="Highlights: unfinished steps, uncommitted files and a Codex chat cut short, each with Continue in Claude, Have Claude prepare commits or Hand off to Claude" width="100%">
+
+### 🔎 Search the past, months back
+**⌘F** searches every session it has ever seen, in every project: titles, your requests, Claude's recaps and replies, the steps left open, and Codex chats too, ignoring case and accents. Press **Enter** to search inside the full text of every chat still on disk, so a reason you gave in the middle of a conversation months ago turns up too (a few gigabytes take about a second). Nothing is forgotten: when Claude Code deletes old transcripts (after 30 days unless you change it), the app keeps what it read from them and the mod keeps a card for every session.
+
+<img src="docs/images/search-past.png" alt="Searching the past for scroll: matches in the session summaries and, inside the chats, the sentences where scroll was discussed, with dates" width="100%">
 
 ### 🧠 New chats already know where you left off
 The first message of every new chat carries a short note: the last session that really worked in this project, Claude's own recap of it, the steps left unfinished, your note to yourself and the state of git. Ask *"where did we leave off?"* and Claude answers at once, **without opening a single file**. After each of Claude's replies the chat is saved to the project's memory, so it outlives Claude Code's cleanup of old transcripts.
-
+ It opens with what matters most right now: work that is not in git yet, and the step that has stayed open the longest.
 ### 📍 Where you left off, in every project
 The app lists all your Claude Code projects: pinned ones first, then the ones you worked on most in the last 30 days. Pick one and the first card is where you left off: the session's title, Claude's summary, your last request, the unfinished steps and the branch or worktree. **Continue** copies a message that picks the work back up, including what you did in the sessions you linked to it. Below it: **Claude's briefing** on demand, a note for your future self, lines of work, git (with *"last commit 4 days ago, last work with Claude today: the work in between is not in git yet"*) and the last 14 days at a glance.
 
@@ -213,13 +223,13 @@ flowchart LR
     G --> A
     X["Your Codex chats<br/>~/.codex, read only"] --> A
     M(("The mod<br/>inside Claude Code"))
-    A(("Nerede Kaldım<br/>Mac app in your Dock"))
+    A(("Nerede Kaldım<br/>desktop app"))
     M --> C["New chat<br/>already knows where you left off"]
     M --> P["Side panel<br/>/where-was-i"]
     M -- "/nerede-kaldim" --> A
     M <--> S[("~/.nerede-kaldim<br/>memory · notes · tags · links · recipes")]
     A <--> S
-    A --> V["Where you left off · Unfinished · This week<br/>Recipes · Link Map · Codex"]
+    A --> V["Highlights · Search the past · Where you left off<br/>Unfinished · This week · Recipes · Link Map · Codex"]
     A -- "Hand off to Claude" --> N["New Claude Code session<br/>with the Codex chat's story"]
 ```
 
@@ -245,6 +255,8 @@ flowchart LR
 | ⌘K | Search projects |
 | ⌘1 · ⌘2 · ⌘3 · ⌘4 | Unfinished · This week · Recipes · Codex |
 | ⌘L | Link Map |
+| ⌘0 | Highlights |
+| ⌘F | Search the past |
 | ⌘N | Write a note |
 | ⌘R | Refresh (it also keeps itself current while open) |
 
@@ -401,7 +413,12 @@ Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
 
 ### Ne yapar
 
-- **Yeni sohbetler kaldığın yeri zaten bilir.** İlk mesajına kısa bir not eklenir: son çalışılan oturum, Claude'un özeti, yarım kalan adımlar, kendine bıraktığın not ve git durumu. "Nerede kalmıştık?" diye sorarsın, Claude tek bir dosya açmadan cevap verir. Her sohbet projenin hafızasına kaydedilir.
+- **Yeni sohbetler kaldığın yeri zaten bilir.** İlk mesajına kısa bir not eklenir: son çalışılan oturum, Claude'un özeti, yarım kalan adımlar, kendine bıraktığın not ve git durumu. "Nerede kalmıştık?" diye sorarsın, Claude tek bir dosya açmadan cevap verir. Her sohbet projenin hafızasına kaydedilir. Notun başında şu an en önemli olan durur: git'e girmemiş iş ve en uzun süredir açık kalan adım.
+- **Öne çıkanlar.** Uygulama, bütün projelerinde şu an en çok dikkat isteyen birkaç işle açılır: yarım kalan bir adım (kaç oturumdur açık olduğuyla), git'e girmemiş değişiklikler, Codex'te yarıda kalan bir sohbet. Her birinin yanında bir öneri ve tek tık var: **Claude'da devam et** o klasörde bütün bağlamı yazılı yeni bir Claude Code oturumu açar, **Claude'a commit hazırlat** değişiklikleri commit'lere ayırtır (onayını bekler), **Claude'a devret** Codex sohbetini taşır. Token harcamaz.
+- **Geçmişte ara (⌘F).** Bütün projelerdeki bütün oturumlarda arar: başlıklar, isteklerin, Claude'un özetleri ve cevapları, yarım kalanlar ve Codex sohbetleri. **Enter**'a basınca diskteki bütün sohbetlerin tamamında arar; aylar önce bir konuşmanın ortasında söylediğin bir gerekçe de bulunur. Hiçbir şey unutulmaz: Claude Code eski sohbetleri silse de (varsayılan 30 gün) uygulama onlardan okuduğunu, mod da her oturumun kartını saklar.
+
+<img src="docs/images/highlights-tr.png" alt="Öne çıkanlar: yarım kalan adımlar, commit edilmemiş dosyalar ve Codex'te yarıda kalan bir sohbet; Claude'da devam et, Claude'a commit hazırlat ve Claude'a devret düğmeleri" width="100%">
+
 - **Kaldığın yer, bütün projelerinde.** Uygulama bütün projelerini listeler. Birini seçince kaldığın yeri, Claude'un özetini, son isteğini ve yarım kalan adımları gösterir. **Devam et**, bağladığın oturumların özetiyle birlikte kaldığın yerden devam ettiren mesajı kopyalar.
 - **Codex sohbetlerin de.** Kenar çubuğunun üstündeki büyük **Codex** butonu (⌘4) Codex sohbetlerini ayrı bir sayfada açar. Sayfada şunlar var:
   - Codex'te kaldığın yer, yarıda kalan ya da cevabında yarım iş bırakan sohbetler ve proje proje bütün sohbetler.
@@ -425,6 +442,8 @@ Uygulama için bir sohbette `/where-i-left-off:install-app` yaz.
 | `/where-was-i` | Yan paneli açar |
 | `/biraktim <not>` | Bir dahaki sefer için not bırakır |
 | `/where-i-left-off:install-app` | Masaüstü uygulamasını kurar |
+
+Uygulamada: **⌘0** Öne çıkanlar, **⌘F** Geçmişte ara, **⌘K** proje ara, **⌘1–4** Yarım işler, Bu hafta, Tarifler, Codex. Windows ve Linux'ta ⌘ yerine Ctrl.
 
 ### Sistem
 

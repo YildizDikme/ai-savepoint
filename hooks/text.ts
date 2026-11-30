@@ -167,6 +167,28 @@ export function activitySvg(sessionDays: string[], commitDays: string[], now: nu
  * Always English (the model reads it); Claude answers in the user's language.
  * Answers null when there is nothing worth saying.
  */
+/**
+ * The two or three things that matter most in this project right now, most pressing first:
+ * work that is not in git yet, and the unfinished step that has stayed open the longest.
+ */
+export function mostImportant(s: Snapshot, now: number): string[] {
+  const out: string[] = []
+  const g = s.git
+  if (g && g.changes > 0) {
+    const gap = commitGapDays(s)
+    out.push(`${g.changes} uncommitted file${g.changes === 1 ? '' : 's'}${gap > 0 ? ` (about ${gap} day${gap === 1 ? '' : 's'} of work not committed)` : ''}`)
+  }
+  const last = pickLast(s.sessions)
+  const step = last?.openSteps.find(x => x.isActive) ?? last?.openSteps[0]
+  if (last && step) {
+    const open = s.sessions.filter(c => c.openSteps.some(x => x.text === step.text))
+    const since = Math.min(...open.map(c => c.lastAt))
+    const days = Math.floor((now - since) / 864e5)
+    out.push(`unfinished "${step.text.length > 140 ? `${step.text.slice(0, 139).trimEnd()}…` : step.text}"${open.length > 1 ? ` (open in ${open.length} sessions${days > 0 ? `, ${days} day${days === 1 ? '' : 's'}` : ''})` : ''}`)
+  }
+  return out
+}
+
 export function memoryNote(s: Snapshot, now: number): string | null {
   const last = pickLast(s.sessions)
   const note = s.notes[0]
@@ -177,6 +199,8 @@ export function memoryNote(s: Snapshot, now: number): string | null {
     `Where the user left off in this project, read from their own earlier Claude Code sessions and git on this computer by the Where I Left Off plugin (${shortDate(now, 'en')}).`,
     `Project: ${s.name} (${s.key})`,
   ]
+  const top = mostImportant(s, now)
+  if (top.length > 0) out.push(`Most important now: ${top.join('; ')}.`)
   if (note) out.push(`The user's note to themselves (${en(note.at)}): ${cut(note.text, 400)}`)
   if (last) {
     const where = [last.branch ? `branch ${last.branch}` : null, last.worktree ? `worktree ${last.worktree}` : null].filter(Boolean).join(', ')

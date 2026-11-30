@@ -11,7 +11,9 @@ import { encodeProject } from './scan'
 
 type Engine = EngineInterface
 
-const MAX_SAVED = 40
+// Every session card stays (each is about 1 KB), so months-old work is never lost; the cap
+// only guards against a runaway file.
+const MAX_SAVED = 2000
 
 type ProjectEntry = Record<string, unknown> & { notes?: unknown; brief?: unknown; excluded?: unknown }
 type NotesFile = Record<string, unknown> & { version?: number; projects: Record<string, ProjectEntry>; pinned?: unknown }
