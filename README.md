@@ -20,6 +20,8 @@ No notes to keep, no vault, no MCP server, no API key. It reads what is already 
 [![Local only](https://img.shields.io/badge/data-stays_on_your_computer-555?style=flat-square)](#privacy)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
+▶ **Video (Turkish):** [building AI Savepoint as a desktop app with Claude Artifacts](https://youtu.be/_oSWqD4JbJE)
+
 **[English](#why) · [Türkçe](#türkçe)**
 
 <img src="docs/images/where-you-left-off.png" alt="Nerede Kaldım desktop app: where you left off in a project, with Claude's summary, your last request, unfinished steps, tags, links to related sessions, a Continue button, Claude's briefing and a Codex button at the top of the sidebar" width="100%">
