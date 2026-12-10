@@ -1109,6 +1109,33 @@ var Core = (function () {
     return false;
   }
   var stripWt = function (d) { var i = d.indexOf('/.claude/worktrees/'); return i > 0 ? d.slice(0, i) : d; };
+  /* A folder Claude Code was opened in was picked by the person, so it counts wherever it is
+     (/Applications/XAMPP/xamppfiles/htdocs/x, /opt/x, /srv/x). Outside home only temporary
+     folders and the ones home itself sits in are left out; inside home excluded() still decides. */
+  function openable(p) {
+    if (!excluded(p)) return true;
+    if (IS_WIN || !p || p[0] !== '/' || p === '/') return false;
+    if (p.indexOf(HOME + '/') === 0 || (HOME + '/').indexOf(p + '/') === 0) return false;
+    return !/^\/(private\/)?(tmp|var\/(tmp|folders)|dev\/shm)(\/|$)/.test(p);
+  }
+  /* The folder a chat was opened in. */
+  function openedIn(r) { return r.cwds.filter(function (c) { return enc(c) === r.folder; })[0] || r.cwds[0] || null; }
+  /* Says whether a folder may belong to a project. A folder a chat only touched has to pass
+     excluded(), or be inside one that Claude Code was opened in (or inside its git repository). */
+  function projectFilter() {
+    var outside = {};
+    var add = function (d) { if (d && excluded(d) && openable(d)) outside[d] = 1; };
+    recs.forEach(function (r) {
+      var o = openedIn(r); if (!o) return;
+      o = stripWt(norm(o)); if (!openable(o)) return;
+      add(o); if (roots[o]) add(roots[o].git);
+    });
+    var dirs = Object.keys(outside);
+    return function (d) {
+      if (!excluded(d)) return true;
+      return openable(d) && dirs.some(function (o) { return d === o || d.indexOf(o + '/') === 0; });
+    };
+  }
 
   /* ---- reading what the extractor printed ---- */
   function decodeStr(s) {
@@ -1527,8 +1554,8 @@ var Core = (function () {
     });
 
     progress('roots', 0, 0);
-    var want = {};
-    var add = function (d) { if (!d) return; d = stripWt(norm(d)); if (!excluded(d)) want[d] = 1; };
+    var want = {}, allowed = projectFilter();
+    var add = function (d) { if (!d) return; d = stripWt(norm(d)); if (allowed(d)) want[d] = 1; };
     recs.forEach(function (r) {
       r.cwds.forEach(add);
       r.edits.forEach(function (e) { add(dirOf(e[0])); });
@@ -1576,8 +1603,8 @@ var Core = (function () {
       if (m && typeof m === 'object') r = Object.assign({}, r, { edits: mergeTally(r.edits, m.edits), cdirs: mergeTally(r.cdirs, m.cmds) });
       return r;
     }).concat(goneRecs()).filter(function (r) { return r.lastAt > 0; });
-    var want = {};
-    recs.forEach(function (r) { r.edits.forEach(function (e) { var d = stripWt(norm(dirOf(e[0]))); if (!excluded(d) && !roots[d]) want[d] = 1; }); });
+    var want = {}, allowed = projectFilter();
+    recs.forEach(function (r) { r.edits.forEach(function (e) { var d = stripWt(norm(dirOf(e[0]))); if (allowed(d) && !roots[d]) want[d] = 1; }); });
     await resolveDirs(Object.keys(want), false);
     try { await writeFile('app-cache.json', JSON.stringify({ v: 3, files: files, roots: roots, gone: scanGone })); } catch (e) { console.warn('cache not saved', e); }
     var missing = keysOf(build({ projects: {}, pinned: [] })).filter(function (key) { return !infoByKey[key]; });
@@ -1601,17 +1628,17 @@ var Core = (function () {
   /* ---- deciding which project a chat belongs to ---- */
   function build(notes) {
     var gitOf = function (d) { var c = roots[d]; return c ? c.git : null; };
-    var known = [];
+    var known = [], skipped = {}, allowed = projectFilter();
     recs.forEach(function (r) {
-      var o = r.cwds.filter(function (c) { return enc(c) === r.folder; })[0] || r.cwds[0] || null;
+      var o = openedIn(r);
       r.openedDir = o;
-      if (o) { var s = stripWt(norm(o)); if (!excluded(s)) { var g = gitOf(s); var k = g && !excluded(g) ? g : s; if (known.indexOf(k) < 0) known.push(k); } }
+      if (o) { var s = stripWt(norm(o)); if (allowed(s)) { var g = gitOf(s); var k = g && allowed(g) ? g : s; if (known.indexOf(k) < 0) known.push(k); } }
     });
     function rootOf(d, allowSelf) {
       if (!d) return null;
       d = stripWt(norm(d));
-      if (excluded(d)) return null;
-      var g = gitOf(d); if (g && !excluded(g)) return g;
+      if (!allowed(d)) return null;
+      var g = gitOf(d); if (g && allowed(g)) return g;
       var best = null;
       for (var i = 0; i < known.length; i++) { var k = known[i]; if ((d === k || d.indexOf(k + '/') === 0) && (!best || k.length > best.length)) best = k; }
       if (best) return best;
@@ -1634,7 +1661,7 @@ var Core = (function () {
         if (top !== opened && score[top] > total / 2) home = top;
       }
       if (!home) home = current;
-      if (!home) return;
+      if (!home) { if (r.openedDir) skipped[norm(r.openedDir)] = 1; return; }
       var wt = null;
       if (r.cwd && r.cwd.indexOf('/.claude/worktrees/') > 0) wt = r.cwd.split('/.claude/worktrees/')[1].split('/')[0];
       else if (r.folder.indexOf('--claude-worktrees-') > 0) wt = r.folder.split('--claude-worktrees-')[1];
@@ -1646,7 +1673,7 @@ var Core = (function () {
       if (opened && opened !== home) proj(opened).elsewhere.push(card);
     });
     memories.forEach(function (m) {
-      var key = m.key; if (excluded(key)) return;
+      var key = m.key; if (!openable(key)) return;
       var p = proj(key); if (typeof m.name === 'string') p.memName = m.name;
       m.sessions.forEach(function (c) {
         if (!c || typeof c.id !== 'string' || live[c.id] || typeof c.lastAt !== 'number') return;
@@ -1692,7 +1719,7 @@ var Core = (function () {
       }
     });
     var byKey = {}; list.forEach(function (p) { byKey[p.key] = p; });
-    return { list: list, byKey: byKey };
+    return { list: list, byKey: byKey, skipped: Object.keys(skipped).length };
   }
 
   async function gitDetail(dir) {
@@ -2181,6 +2208,10 @@ const TR = {
   loadFirst: 'İlk açılış biraz sürebilir. Sonra yalnızca değişen oturumlar okunur.',
   emptyTitle: 'Henüz Claude Code oturumu yok',
   emptyBody: "~/.claude/projects klasöründe oturum bulunamadı. Claude Code'da bir projede çalıştıktan sonra burada görünecek.",
+  skippedTitle: 'Gösterilecek proje yok',
+  skippedBody: {
+    one: "Claude Code {n} klasörde kullanılmış ama burada listelenmiyor: ana klasörün kendisi, geçici klasörler ve sistem klasörleri proje sayılmaz. Bir proje klasöründe çalıştıktan sonra burada görünecek.",
+    other: "Claude Code {n} klasörde kullanılmış ama burada listelenmiyor: ana klasörün kendisi, geçici klasörler ve sistem klasörleri proje sayılmaz. Bir proje klasöründe çalıştıktan sonra burada görünecek." },
   errorTitle: 'Projeler okunamadı',
   errorBody: 'Bir şey ters gitti. Hata:',
   errorFix: "Tam erişimin açık olduğundan emin ol ve Tekrar dene'ye bas. Hata sürerse uygulamayı kapatıp yeniden aç.",
@@ -2405,6 +2436,10 @@ const EN = {
   loadFirst: 'The first run can take a little while. After that only changed sessions are read.',
   emptyTitle: 'No Claude Code sessions yet',
   emptyBody: 'No sessions were found in ~/.claude/projects. They show up here after you work on a project in Claude Code.',
+  skippedTitle: 'No projects to show yet',
+  skippedBody: {
+    one: "Claude Code was used in {n} folder, but it isn't listed here: your home folder itself, temporary folders and system folders don't count as projects. Projects show up here after you work in a project folder.",
+    other: "Claude Code was used in {n} folders, but they aren't listed here: your home folder itself, temporary folders and system folders don't count as projects. Projects show up here after you work in a project folder." },
   errorTitle: "Couldn't read your projects",
   errorBody: 'Something went wrong. The error:',
   errorFix: 'Make sure full access is on and press Try again. If it keeps happening, quit the app and open it again.',
@@ -2531,7 +2566,7 @@ const S = {
   device: (() => { try { return localStorage.getItem('kyer-device'); } catch { return null; } })() || (navigator.languages && navigator.languages[0]) || navigator.language || 'en',
   choice: '', lang: 'en', words: EN, translating: false,
   notes: { version: 1, projects: {}, pinned: [] },
-  model: { list: [], byKey: {} }, sel: null, query: '',
+  model: { list: [], byKey: {}, skipped: 0 }, sel: null, query: '',
   git: new Map(), brief: new Map(), open: new Set(), showAll: new Set(),
   scanning: false, lastRefresh: 0,
   rel: { version: 1, tags: [], records: {}, links: [], dismissed: [] }, relError: '',
@@ -2838,7 +2873,8 @@ function renderGate() {
     return;
   }
   if (kind === 'empty') {
-    gate(`${logo()}<h1>${esc(t('emptyTitle'))}</h1><p>${esc(t('emptyBody'))}</p><div class="row-btns"><button class="btn" id="again">${esc(t('refresh').replace(/\s*\(.*\)$/, ''))}</button></div>`);
+    const n = S.model.skipped;
+    gate(`${logo()}<h1>${esc(t(n ? 'skippedTitle' : 'emptyTitle'))}</h1><p>${esc(n ? tp('skippedBody', n) : t('emptyBody'))}</p><div class="row-btns"><button class="btn" id="again">${esc(t('refresh').replace(/\s*\(.*\)$/, ''))}</button></div>`);
     $('#again').onclick = () => load(true);
     return;
   }
