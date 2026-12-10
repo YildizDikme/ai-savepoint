@@ -24,7 +24,7 @@ No notes to keep, no vault, no MCP server, no API key. It reads what is already 
 
 **[English](#why) · [Türkçe](#türkçe)**
 
-https://github.com/user-attachments/assets/8fa10c40-8078-44a6-9535-cb19fd086ee4
+https://github.com/user-attachments/assets/c1edd2fb-ab1f-4086-b7b8-aab740df7172
 
 <img src="docs/images/where-you-left-off.png" alt="Nerede Kaldım desktop app: where you left off in a project, with Claude's summary, your last request, unfinished steps, tags, links to related sessions, a Continue button, Claude's briefing and a Codex button at the top of the sidebar" width="100%">
 
